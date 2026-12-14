@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAudio } from '../context/AudioContext';
 import { getMusicImage } from '../utils/musicImages';
 
@@ -37,7 +38,8 @@ export const SongCard: React.FC<SongCardProps> = ({
   onArtistClick,
   onSongDetails,
 }) => {
-  const { playSong, currentSong, isPlaying } = useAudio();
+  const navigate = useNavigate();
+  const { playSong, closePlayer, currentSong, isPlaying } = useAudio();
   const isActive = currentSong?._id === song._id;
 
   const artistName = song.artist || song.artistId?.name || 'Unknown Artist';
@@ -53,7 +55,16 @@ export const SongCard: React.FC<SongCardProps> = ({
     if (onSongDetails) {
       onSongDetails(song);
     } else {
-      playSong(song as any, playlist || [song]);
+      closePlayer();
+      navigate(`/songs/${song._id}`, { state: { playlist } });
+    }
+  };
+
+  const handleCardKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleCardClick();
     }
   };
 
@@ -63,6 +74,8 @@ export const SongCard: React.FC<SongCardProps> = ({
       onClick={handleCardClick}
       role="button"
       tabIndex={0}
+      onKeyDown={handleCardKeyDown}
+      aria-label={`Open ${song.title} by ${artistName}`}
     >
       <div className="song-cover">
         {song.isPremium && (

@@ -236,12 +236,12 @@ const Signup: React.FC = () => {
               </div>
             </div>
 
-            <div className="role-selection" style={{ marginBottom: 16 }}>
+            <div className="role-selection" role="radiogroup" aria-label={t('auth.registering_as')} style={{ marginBottom: 16 }}>
               {[
                 { value: 'fan', icon: 'fa-headphones', title: t('auth.role_fan'), description: t('auth.role_fan_desc') },
                 { value: 'artist', icon: 'fa-microphone', title: t('auth.role_artist'), description: t('auth.role_artist_desc') },
               ].map(role => (
-                <div key={role.value} className={`role-option ${type === role.value ? 'selected' : ''}`} onClick={() => setType(role.value)} role="radio" aria-checked={type === role.value} tabIndex={0}>
+                <div key={role.value} className={`role-option ${type === role.value ? 'selected' : ''}`} onClick={() => setType(role.value)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setType(role.value); } }} role="radio" aria-checked={type === role.value} tabIndex={0}>
                   <div className="role-icon-circle"><i className={`fas ${role.icon}`} /></div>
                   <div className="role-info"><h5>{role.title}</h5><p>{role.description}</p></div>
                   {type === role.value && <i className="fas fa-check-circle" style={{ marginLeft: 'auto', color: 'var(--accent-color)' }} />}

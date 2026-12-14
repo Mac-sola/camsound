@@ -228,7 +228,7 @@ export class AuthService {
     /**
      * Update an authenticated user's profile details.
      */
-    async updateProfile(userId: string, data: { name?: string; phone?: string; bio?: string; country?: string }) {
+    async updateProfile(userId: string, data: { name?: string; phone?: string; bio?: string; country?: string; avatar?: string }) {
         const updatedUser = await this.userRepository.updateProfile(userId, data);
         if (!updatedUser) {
             const error: any = new Error('User not found');

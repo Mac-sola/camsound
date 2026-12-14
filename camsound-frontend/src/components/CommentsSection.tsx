@@ -31,6 +31,7 @@ interface Comment {
 
 interface CommentsSectionProps {
   songId: string;
+  title?: string;
   artistUserId?: string; // userId of the song's artist — used for verified badge
   canModerate?: boolean; // artist / admin can pin & delete any comment
 }
@@ -93,6 +94,7 @@ interface CommentItemProps {
   artistUserId?: string;
   canModerate: boolean;
   isReply?: boolean;
+  replyToName?: string;
   onReplyPosted: () => void;
   onDeleted: () => void;
   onPinToggle?: () => void;
@@ -100,7 +102,7 @@ interface CommentItemProps {
 
 function CommentItem({
   comment, songId, currentUserId, artistUserId,
-  canModerate, isReply = false, onReplyPosted, onDeleted, onPinToggle,
+  canModerate, isReply = false, replyToName, onReplyPosted, onDeleted, onPinToggle,
 }: CommentItemProps) {
   const [likesCount, setLikesCount] = useState((comment.likes ?? []).length);
   const [liked, setLiked] = useState((comment.likes ?? []).includes(currentUserId ?? ""));
@@ -111,7 +113,7 @@ function CommentItem({
 
   const isOwner = comment.userId?._id === currentUserId;
   const isArtist = comment.userId?._id === artistUserId;
-  const isPinned = (comment as Comment).isPinned;
+  const isPinned = !isReply && 'isPinned' in comment && comment.isPinned;
 
   const handleLike = async () => {
     try {
@@ -153,7 +155,6 @@ function CommentItem({
     <div
       style={{
         display: "flex", gap: 10,
-        paddingLeft: isReply ? 44 : 0,
         marginBottom: isReply ? 8 : 0,
       }}
     >
@@ -168,8 +169,14 @@ function CommentItem({
         )}
 
         <div
-          className={`cs-bubble${isArtist ? " cs-bubble--artist" : ""}${isPinned && !isReply ? " cs-bubble--pinned" : ""}`}
+          className={`cs-bubble${isReply ? " cs-bubble--reply" : ""}${isArtist ? " cs-bubble--artist" : ""}${isPinned ? " cs-bubble--pinned" : ""}`}
         >
+          {isReply && replyToName && (
+            <div className="cs-reply-context">
+              <i className="fas fa-reply" aria-hidden="true" />
+              Replying to <strong>{replyToName}</strong>
+            </div>
+          )}
           {/* Header row */}
           <div className="cs-bubble-header">
             <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -255,7 +262,7 @@ function CommentItem({
 }
 
 /* ─── Main CommentsSection ─────────────────────────────────────── */
-export default function CommentsSection({ songId, artistUserId, canModerate = false }: CommentsSectionProps) {
+export default function CommentsSection({ songId, title = "Comments", artistUserId, canModerate = false }: CommentsSectionProps) {
   const { user } = useAuth();
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -301,7 +308,7 @@ export default function CommentsSection({ songId, artistUserId, canModerate = fa
       {/* Header */}
       <div className="cs-header">
         <i className="far fa-comments" />
-        <span>Comments</span>
+        <span>{title}</span>
         {totalCount > 0 && <span className="cs-count">{totalCount}</span>}
       </div>
 
@@ -364,16 +371,17 @@ export default function CommentsSection({ songId, artistUserId, canModerate = fa
 
               {/* Replies */}
               {(comment.replies ?? []).length > 0 && (
-                <div className="cs-replies">
+                <div className="cs-replies" role="group" aria-label={`Replies to ${comment.userId?.name ?? 'this comment'}`}>
                   {comment.replies.map((reply) => (
                     <CommentItem
                       key={reply._id}
-                      comment={reply as unknown as Comment}
+                      comment={reply}
                       songId={songId}
                       currentUserId={user?._id}
                       artistUserId={artistUserId}
                       canModerate={canModerate}
                       isReply
+                      replyToName={comment.userId?.name}
                       onReplyPosted={load}
                       onDeleted={load}
                     />

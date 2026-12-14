@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { songsService, artistsService, favoritesService, playlistsService } from '../services/api';
 import SongCard, { type SongItem } from './SongCard';
 import ArtistCard, { type ArtistItem } from './ArtistCard';
@@ -17,12 +17,16 @@ interface FanBrowseProps {
 }
 
 export const FanBrowse: React.FC<FanBrowseProps> = ({ initialQuery = '' }) => {
-  const [query, setQuery] = useState(initialQuery);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlGenre = searchParams.get('genre') || 'All';
+  const urlSearch = searchParams.get('search') || searchParams.get('q') || initialQuery;
+
+  const [query, setQuery] = useState(urlSearch);
   const [songs, setSongs] = useState<SongItem[]>([]);
   const [artists, setArtists] = useState<ArtistItem[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
-  const [genreFilter, setGenreFilter] = useState('All');
+  const [genreFilter, setGenreFilter] = useState(urlGenre);
   const [debouncedQuery, setDebouncedQuery] = useState('');
   // Add-to-playlist modal
   const [addToPlaylistSong, setAddToPlaylistSong] = useState<SongItem | null>(null);
@@ -37,8 +41,32 @@ export const FanBrowse: React.FC<FanBrowseProps> = ({ initialQuery = '' }) => {
   };
 
   useEffect(() => {
-    setQuery(initialQuery);
+    if (initialQuery) setQuery(initialQuery);
   }, [initialQuery]);
+
+  useEffect(() => {
+    const g = searchParams.get('genre');
+    if (g) {
+      setGenreFilter(g);
+    }
+    const s = searchParams.get('search') || searchParams.get('q');
+    if (s !== null && s !== undefined) {
+      setQuery(s);
+    }
+  }, [searchParams]);
+
+  const handleGenreChange = (g: string) => {
+    setGenreFilter(g);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (g === 'All') {
+        next.delete('genre');
+      } else {
+        next.set('genre', g);
+      }
+      return next;
+    });
+  };
 
   // Debounce search input
   useEffect(() => {
@@ -164,7 +192,7 @@ export const FanBrowse: React.FC<FanBrowseProps> = ({ initialQuery = '' }) => {
             <button
               key={g}
               className={`fan-filter-chip ${genreFilter === g ? 'active' : ''}`}
-              onClick={() => setGenreFilter(g)}
+              onClick={() => handleGenreChange(g)}
             >
               {g}
             </button>

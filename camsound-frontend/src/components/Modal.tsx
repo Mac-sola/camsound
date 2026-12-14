@@ -6,9 +6,10 @@ interface ModalProps {
   onClose: () => void;
   children: React.ReactNode;
   size?: 'sm' | 'md' | 'lg';
+  className?: string;
 }
 
-const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, size = 'md' }) => {
+const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, size = 'md', className }) => {
   if (!isOpen) return null;
 
   const width = size === 'sm' ? 360 : size === 'lg' ? 760 : 460;
@@ -30,7 +31,7 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, size = 
       onClick={onClose}
     >
       <div
-        className="modal-content modal-container"
+        className={`modal-content modal-container${className ? ` ${className}` : ''}`}
         role="dialog"
         aria-modal="true"
         style={{

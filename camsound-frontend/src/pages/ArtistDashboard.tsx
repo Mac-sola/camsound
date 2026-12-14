@@ -1,10 +1,15 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import Layout from '../components/Layout';
 import CommentsSection from '../components/CommentsSection';
-import { statsService, songsService, artistsService, notificationsService, subscriptionsService, paymentsService, withdrawalsService, artistsExtendedService, commentsService, notificationSettingsService, authService } from '../services/api';
+import { statsService, songsService, artistsService, notificationsService, subscriptionsService, withdrawalsService, artistsExtendedService, commentsService, notificationSettingsService, authService } from '../services/api';
 import { useSearchParams } from 'react-router-dom';
 import { useAudio } from '../context/AudioContext';
 import MoMoPaymentModal from '../components/MoMoPaymentModal';
+import Modal from '../components/Modal';
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import SubscriptionPlansGrid, { type SubscriptionPlan } from '../components/SubscriptionPlansGrid';
+import RecommendationsPanel from '../components/RecommendationsPanel';
 
 const ARTIST_NAV = [
   { label: 'Dashboard Overview', icon: 'fa-tachometer-alt', view: 'dashboard' },
@@ -17,6 +22,36 @@ const ARTIST_NAV = [
   { label: 'Notifications', icon: 'fa-bell', view: 'notifications' },
 ];
 
+interface BillingPayment {
+  _id: string;
+  amount: number;
+  currency?: string;
+  status?: string;
+  createdAt?: string;
+}
+
+interface ActiveBillingSubscription {
+  planName?: string;
+  amount?: number;
+  currency?: string;
+  status?: string;
+  endDate?: string;
+  autoRenew?: boolean;
+}
+
+const maskMomoNumber = (phone: string) => {
+  const digits = phone.replace(/\D/g, '').replace(/^237/, '');
+  return digits.length >= 9 ? `${digits[0]}XX XXX XXX` : 'MTN MoMo account linked';
+};
+
+const formatBillingDate = (date?: string) => {
+  if (!date) return '—';
+  const parsedDate = new Date(date);
+  return Number.isNaN(parsedDate.getTime())
+    ? '—'
+    : parsedDate.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+};
+
 const ArtistDashboard: React.FC = () => {
   const { playSong, currentSong, isPlaying } = useAudio();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -24,6 +59,9 @@ const ArtistDashboard: React.FC = () => {
   const [momoWithdrawModalOpen, setMomoWithdrawModalOpen] = useState(false);
   const [selectedSubPlan, setSelectedSubPlan] = useState<any>(null);
   const [stats, setStats] = useState<any>(null);
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<7 | 30 | 90>(7);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+  const [analyticsError, setAnalyticsError] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<any>(null);
@@ -34,7 +72,11 @@ const ArtistDashboard: React.FC = () => {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
   const [avatarUploading, setAvatarUploading] = useState(false);
-  const [plans, setPlans] = useState<any[]>([]);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [plansError, setPlansError] = useState('');
+  const [currentPlanName, setCurrentPlanName] = useState<string | null>(null);
+  const [currentPlanTier, setCurrentPlanTier] = useState<string | null>(null);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [subscriptionMessage, setSubscriptionMessage] = useState('');
@@ -49,8 +91,17 @@ const ArtistDashboard: React.FC = () => {
   const [replyText, setReplyText] = useState('');
   const [notificationPrefs, setNotificationPrefs] = useState({ notif_new_followers: true, notif_comments: true, notif_stream_milestones: true, notif_revenue_updates: true, notif_marketing: false });
   const [notificationPrefsMessage, setNotificationPrefsMessage] = useState('');
-  const [billingHistory, setBillingHistory] = useState<any[]>([]);
+  const [billingHistory, setBillingHistory] = useState<BillingPayment[]>([]);
+  const [billingPhone, setBillingPhone] = useState('');
+  const [savedMomoPhone, setSavedMomoPhone] = useState('');
+  const [activeBillingSubscription, setActiveBillingSubscription] = useState<ActiveBillingSubscription | null>(null);
   const [showBilling, setShowBilling] = useState(false);
+  const [billingLoading, setBillingLoading] = useState(false);
+  const [billingError, setBillingError] = useState('');
+  const [billingPhoneError, setBillingPhoneError] = useState('');
+  const [billingPhoneMessage, setBillingPhoneMessage] = useState('');
+  const [editingBillingPhone, setEditingBillingPhone] = useState(false);
+  const [savingBillingPhone, setSavingBillingPhone] = useState(false);
   const [revenueBalance, setRevenueBalance] = useState(0);
   const [editingSong, setEditingSong] = useState<any>(null);
   const [deletingSong, setDeletingSong] = useState<any>(null);
@@ -80,6 +131,7 @@ const ArtistDashboard: React.FC = () => {
   const avatarRef = useRef<HTMLInputElement>(null);
   const uploadFormRef = useRef<HTMLDivElement>(null);
   const successResetTimer = useRef<number | null>(null);
+  const analyticsRequestRef = useRef(0);
 
   const MAX_AUDIO_SIZE = 50 * 1024 * 1024;
   const MAX_COVER_SIZE = 5 * 1024 * 1024;
@@ -216,19 +268,72 @@ const ArtistDashboard: React.FC = () => {
     }
   };
 
-  const fetchStats = async () => {
-    try {
-      const res = await statsService.getArtistStats();
-      if (res.data.success) setStats(res.data.data);
-    } catch {} finally { setLoading(false); }
-  };
-
   useEffect(() => {
     document.title = 'Artist Hub — CamSound';
-    fetchStats();
     fetchProfile();
   }, []);
-  const fetchPlans = async () => { try { const res = await subscriptionsService.getPlans(); if (res.data.success) setPlans(res.data.data); } catch {} };
+
+  useEffect(() => {
+    return () => {
+      analyticsRequestRef.current += 1;
+    };
+  }, []);
+
+  const fetchStats = useCallback(async (days = analyticsPeriod) => {
+    const requestId = ++analyticsRequestRef.current;
+    setAnalyticsLoading(true);
+    setAnalyticsError('');
+
+    try {
+      const res = await statsService.getArtistStats(days);
+      if (requestId !== analyticsRequestRef.current) return;
+      if (!res.data?.success) {
+        setStats(null);
+        setAnalyticsError(res.data?.message || 'Unable to load analytics.');
+        return;
+      }
+      setStats(res.data.data);
+    } catch (error: any) {
+      if (requestId !== analyticsRequestRef.current) return;
+      setStats(null);
+      setAnalyticsError(error.response?.data?.message || 'Unable to load analytics.');
+    } finally {
+      if (requestId === analyticsRequestRef.current) {
+        setAnalyticsLoading(false);
+        setLoading(false);
+      }
+    }
+  }, [analyticsPeriod]);
+
+  useEffect(() => {
+    void fetchStats(analyticsPeriod);
+  }, [analyticsPeriod, fetchStats]);
+  const fetchPlans = async () => {
+    setPlansLoading(true);
+    setPlansError('');
+    try {
+      const res = await subscriptionsService.getPlans();
+      if (!res.data?.success) throw new Error(res.data?.message || 'Unable to load subscription plans.');
+      setPlans(Array.isArray(res.data.data) ? res.data.data : []);
+    } catch (error) {
+      setPlans([]);
+      setPlansError(error instanceof Error ? error.message : 'Unable to load subscription plans.');
+    } finally {
+      setPlansLoading(false);
+    }
+  };
+  const fetchCurrentSubscriptionPlan = async () => {
+    try {
+      const res = await subscriptionsService.getMyActive();
+      if (res.data?.success) {
+        setCurrentPlanName(res.data.data?.subscription?.planName || null);
+        setCurrentPlanTier(res.data.data?.tier || null);
+      }
+    } catch {
+      setCurrentPlanName(null);
+      setCurrentPlanTier(null);
+    }
+  };
   const fetchWithdrawals = async () => { try { const res = await withdrawalsService.getWithdrawals(); if (res.data.success) setWithdrawals(res.data.data); } catch {} };
   const fetchNotifications = async () => { try { const res = await notificationsService.getNotifications(); if (res.data.success) { setNotifications(res.data.data); } } catch {} };
   const fetchArtistComments = useCallback(async (overrideArtistId?: string) => {
@@ -238,7 +343,7 @@ const ArtistDashboard: React.FC = () => {
       return;
     }
     try {
-      const res = await commentsService.getRecentActivity();
+      const res = await commentsService.getRecentActivity(artistId);
       if (res.data.success) {
         const filtered = res.data.data.filter((comment: any) => {
           const songArtist = comment.songId?.artistId;
@@ -257,11 +362,84 @@ const ArtistDashboard: React.FC = () => {
     } catch {}
   };
 
-  const fetchBillingHistory = async () => {
+  const fetchBillingDetails = async () => {
+    setBillingLoading(true);
+    setBillingError('');
     try {
-      const res = await paymentsService.getPayments();
-      if (res.data.success) setBillingHistory(res.data.data || []);
-    } catch {}
+      const [profileRes, subscriptionRes, paymentsRes] = await Promise.all([
+        authService.getProfile(),
+        subscriptionsService.getMyActive(),
+        subscriptionsService.getMyPayments(),
+      ]);
+
+      if (!profileRes.data?.success || !subscriptionRes.data?.success || !paymentsRes.data?.success) {
+        throw new Error('Unable to load billing details. Please try again.');
+      }
+
+      const user = profileRes.data.user ?? profileRes.data.data;
+      const subscriptionData = subscriptionRes.data.data;
+      setSavedMomoPhone(typeof user?.phone === 'string' ? user.phone : '');
+      setActiveBillingSubscription(subscriptionData?.subscription ?? null);
+      setBillingHistory(Array.isArray(paymentsRes.data.data) ? paymentsRes.data.data : []);
+    } catch (error: any) {
+      setBillingError(error.response?.data?.message || error.message || 'Unable to load billing details. Please try again.');
+    } finally {
+      setBillingLoading(false);
+    }
+  };
+
+  const openBilling = () => {
+    setShowBilling(true);
+    setEditingBillingPhone(false);
+    setSavedMomoPhone('');
+    setActiveBillingSubscription(null);
+    setBillingHistory([]);
+    setBillingPhoneError('');
+    setBillingPhoneMessage('');
+    void fetchBillingDetails();
+  };
+
+  const closeBilling = () => {
+    setShowBilling(false);
+    setEditingBillingPhone(false);
+    setBillingPhoneError('');
+    setBillingPhone(savedMomoPhone);
+  };
+
+  const closeMomoUpdate = () => {
+    if (savingBillingPhone) return;
+    setEditingBillingPhone(false);
+    setBillingPhoneError('');
+    setBillingPhone(savedMomoPhone);
+  };
+
+  const handleSaveBillingPhone = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const digits = billingPhone.replace(/\D/g, '');
+    const localNumber = digits.startsWith('237') ? digits.slice(3) : digits;
+    if (!/^6\d{8}$/.test(localNumber)) {
+      setBillingPhoneError('Enter a valid 9-digit Cameroon MTN number starting with 6.');
+      return;
+    }
+
+    setSavingBillingPhone(true);
+    setBillingPhoneError('');
+    setBillingPhoneMessage('');
+    try {
+      const response = await authService.updateProfile({ phone: localNumber });
+      if (!response.data?.success) {
+        throw new Error(response.data?.message || 'Unable to update your MoMo account.');
+      }
+      const updatedUser = response.data.user ?? response.data.data;
+      setSavedMomoPhone(typeof updatedUser?.phone === 'string' ? updatedUser.phone : localNumber);
+      setWithdrawalMomoNumber(localNumber);
+      setBillingPhoneMessage('MTN MoMo account updated.');
+      setEditingBillingPhone(false);
+    } catch (error: any) {
+      setBillingPhoneError(error.response?.data?.message || error.message || 'Unable to update your MoMo account.');
+    } finally {
+      setSavingBillingPhone(false);
+    }
   };
 
   const handleSaveProfile = async () => {
@@ -318,7 +496,7 @@ const ArtistDashboard: React.FC = () => {
 
   useEffect(() => {
     if (activeView === 'profile') fetchProfile();
-    else if (activeView === 'subscription') fetchPlans();
+    else if (activeView === 'subscription') { fetchPlans(); fetchCurrentSubscriptionPlan(); }
     else if (activeView === 'revenue') fetchWithdrawals();
     else if (activeView === 'notifications') { fetchNotifications(); fetchNotificationPrefs(); }
     else if (activeView === 'social' && profile?._id) fetchArtistComments();
@@ -341,6 +519,46 @@ const ArtistDashboard: React.FC = () => {
     link.href = `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`;
     link.download = 'artist-stats.csv';
     link.click();
+  };
+
+  const exportAnalyticsReport = () => {
+    if (!stats) return;
+
+    const periodPlays = (stats.playTrend || []).reduce((total: number, day: any) => total + day.count, 0);
+    const rows: Array<Array<string | number>> = [
+      ['CamSound Performance & Analytics'],
+      ['Period', `Last ${analyticsPeriod} days`],
+      ['Average plays per day', Math.round(periodPlays / analyticsPeriod)],
+      ['Completion rate', 'Not tracked'],
+      ['Skip rate', 'Not tracked'],
+      ['Average listen time', 'Not tracked'],
+      [],
+      ['Song Performance'],
+      ['Track', 'Plays', 'Genre'],
+      ...(stats.periodTopSongs || []).map((song: any) => [song.title, song.plays, song.genre || '']),
+      [],
+      ['Audience by Country'],
+      ['Country', 'Followers'],
+      ...(stats.audienceByCountry || []).map((country: any) => [country.country, country.followers]),
+      [],
+      ['Top Supporters'],
+      ['Follower', 'Followed At'],
+      ...(stats.topSupporters || []).map((supporter: any) => [
+        supporter.name,
+        supporter.followedAt ? new Date(supporter.followedAt).toLocaleDateString() : '',
+      ]),
+    ];
+    const csv = rows
+      .map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `camsound-analytics-last-${analyticsPeriod}-days.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Calculate revenue balance from stats and withdrawals
@@ -489,6 +707,7 @@ const ArtistDashboard: React.FC = () => {
         setTitle('');
         setGenre('');
         setDescription('');
+        setIsPremiumSong(false);
         setSongFile(null);
         setCoverArt(null);
         setCoverPreview(null);
@@ -537,7 +756,7 @@ const ArtistDashboard: React.FC = () => {
             </div>
             <div>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', background: 'rgba(250, 204, 21, 0.15)', border: '1px solid rgba(250, 204, 21, 0.3)', borderRadius: 20, color: 'var(--accent-color)', fontSize: '0.78rem', fontWeight: 700, marginBottom: 8 }}>
-                <i className="fas fa-check-circle" /> VERIFIED ARTIST HUB
+                <i className={`fas ${profile?.verification === 'approved' || profile?.status === 'verified' ? 'fa-check-circle' : 'fa-music'}`} /> {profile?.verification === 'approved' || profile?.status === 'verified' ? 'VERIFIED ARTIST HUB' : profile?.verification === 'pending' ? 'VERIFICATION PENDING' : 'ARTIST HUB'}
               </div>
               <h2 style={{ margin: 0, fontSize: '1.8rem', fontWeight: 800, color: '#fff' }}>
                 {profile?.name || 'Artist Portal'}
@@ -918,6 +1137,7 @@ const ArtistDashboard: React.FC = () => {
                 setTitle('');
                 setGenre('');
                 setDescription('');
+                setIsPremiumSong(false);
                 processAudioFile(null);
                 processCoverFile(null);
                 if (fileRef.current) fileRef.current.value = '';
@@ -1008,6 +1228,12 @@ const ArtistDashboard: React.FC = () => {
   );
 
 
+
+  const periodPlayTotal = (stats?.playTrend || []).reduce((total: number, day: any) => total + day.count, 0);
+  const averagePlaysPerDay = Math.round(periodPlayTotal / analyticsPeriod);
+  const periodTopSongs = stats?.periodTopSongs || [];
+  const audienceByCountry = stats?.audienceByCountry || [];
+  const topSupporters = stats?.topSupporters || [];
 
   return (
     <Layout
@@ -1154,108 +1380,203 @@ const ArtistDashboard: React.FC = () => {
 
       {/* Performance & Analytics */}
       {activeView === 'analytics' && (
-        <div>
-          <div className="section-card" style={{ marginBottom: 24 }}>
-            <div className="section-header">
-              <h2>📈 Streaming Performance & Analytics</h2>
-            </div>
-            <div className="stats-cards-grid artist-analytics-stats" style={{ marginBottom: 24 }}>
-              <div className="stat-dash-card">
-                <div className="stat-dash-icon"><i className="fas fa-headphones" /></div>
-                <div>
-                  <div className="stat-dash-label">Total Plays</div>
-                  <div className="stat-dash-value">{(stats?.totalPlays || 0).toLocaleString()}</div>
-                </div>
-              </div>
-              <div className="stat-dash-card">
-                <div className="stat-dash-icon green"><i className="fas fa-heart" /></div>
-                <div>
-                  <div className="stat-dash-label">Total Likes</div>
-                  <div className="stat-dash-value">{(stats?.totalLikes || 0).toLocaleString()}</div>
-                </div>
-              </div>
-              <div className="stat-dash-card">
-                <div className="stat-dash-icon blue"><i className="fas fa-download" /></div>
-                <div>
-                  <div className="stat-dash-label">Total Downloads</div>
-                  <div className="stat-dash-value">{(stats?.totalDownloads || 0).toLocaleString()}</div>
-                </div>
-              </div>
-              <div className="stat-dash-card">
-                <div className="stat-dash-icon"><i className="fas fa-users" /></div>
-                <div>
-                  <div className="stat-dash-label">Followers</div>
-                  <div className="stat-dash-value">{(stats?.followers || 0).toLocaleString()}</div>
-                </div>
-              </div>
-            </div>
-
-            {/* 30-Day Stream Trend Chart */}
-            <div className="artist-analytics-chart" style={{ background: 'var(--bg-tertiary)', borderRadius: 12, padding: 24, marginBottom: 24, border: '1px solid var(--border-color)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <div>
-                  <h3 style={{ margin: '0 0 4px', fontSize: '1.1rem', color: '#fff' }}>Streaming Trend (Last 30 Days)</h3>
-                  <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Daily playback count evolution</span>
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <span style={{ fontSize: '0.78rem', background: 'rgba(250,204,21,0.15)', color: 'var(--accent-color)', padding: '4px 10px', borderRadius: 6, fontWeight: 700 }}>
-                    ● Streams
-                  </span>
-                </div>
-              </div>
-
-              {/* Total Streams Overview Card */}
-              <div style={{ textAlign: 'center', padding: '36px 16px', background: 'rgba(255,255,255,0.02)', borderRadius: 12, border: '1px solid rgba(255,255,255,0.06)' }}>
-                <div style={{ fontSize: '3rem', fontWeight: 800, color: 'var(--accent-color)', letterSpacing: '-1px' }}>
-                  {stats?.totalPlays?.toLocaleString() ?? 0}
-                </div>
-                <div style={{ color: '#cbd5e1', marginTop: 6, fontSize: '0.95rem', fontWeight: 600 }}>Total Streams Across All Tracks</div>
-                <p style={{ fontSize: '0.82rem', color: '#64748b', marginTop: 12, maxWidth: 420, margin: '12px auto 0' }}>
-                  Real-time aggregated day-by-day streaming trend charts will be available in the upcoming analytics release.
-                </p>
-              </div>
-            </div>
-
-            {/* Top Songs Breakdown Table */}
+        <div className="artist-analytics-page">
+          <header className="artist-analytics-header">
             <div>
-              <h3 style={{ margin: '0 0 16px', fontSize: '1.1rem', color: '#fff' }}>Track Performance Breakdown</h3>
-              {!stats?.topSongs?.length ? (
-                <div style={{ padding: 24, textAlign: 'center', color: 'var(--text-muted)' }}>
-                  Upload your tracks to see individual stream breakdowns.
-                </div>
-              ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
-                    <thead>
-                      <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)' }}>
-                        <th style={{ padding: '10px 12px' }}>Track</th>
-                        <th style={{ padding: '10px 12px' }}>Genre</th>
-                        <th style={{ padding: '10px 12px' }}>Total Plays</th>
-                        <th style={{ padding: '10px 12px' }}>Likes</th>
-                        <th style={{ padding: '10px 12px' }}>Estimated Royalties</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {stats.topSongs.map((song: any) => (
-                        <tr key={song._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                          <td style={{ padding: '12px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <i className="fas fa-music" style={{ color: 'var(--accent-color)' }} />
-                            {song.title}
-                          </td>
-                          <td style={{ padding: '12px', color: 'var(--text-muted)' }}>{song.genre || 'Afrobeat'}</td>
-                          <td style={{ padding: '12px', fontWeight: 700 }}>{(song.plays || 0).toLocaleString()}</td>
-                          <td style={{ padding: '12px', color: '#4ade80' }}>{(song.likes || 0).toLocaleString()}</td>
-                          <td style={{ padding: '12px', color: 'var(--accent-color)', fontWeight: 700 }}>
-                            XAF {((song.plays || 0) * 1.5).toLocaleString()}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              <h2>Performance &amp; Analytics</h2>
+              <p>Understand how fans discover and listen to your music.</p>
             </div>
+            <div className="artist-analytics-controls">
+              <label className="artist-analytics-period-label">
+                Reporting period
+                <select
+                  className="artist-analytics-period"
+                  value={analyticsPeriod}
+                  onChange={event => {
+                    const days = Number(event.target.value);
+                    if (days === 7 || days === 30 || days === 90) setAnalyticsPeriod(days);
+                  }}
+                >
+                  <option value={7}>Last 7 Days</option>
+                  <option value={30}>Last 30 Days</option>
+                  <option value={90}>Last 90 Days</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className="artist-analytics-export"
+                onClick={exportAnalyticsReport}
+                disabled={analyticsLoading || !stats}
+              >
+                <i className="fas fa-download" aria-hidden="true" />
+                Export Report
+              </button>
+            </div>
+          </header>
+
+          {analyticsError && <p className="artist-analytics-error" role="alert">{analyticsError}</p>}
+
+          <div className="artist-analytics-summary-grid">
+            <article className="artist-analytics-metric">
+              <span className="artist-analytics-metric-icon"><i className="fas fa-headphones" aria-hidden="true" /></span>
+              <span className="artist-analytics-metric-label">Avg. Plays/Day</span>
+              <strong>{analyticsLoading ? '…' : averagePlaysPerDay.toLocaleString()}</strong>
+              <span className="artist-analytics-metric-note">Last {analyticsPeriod} days</span>
+            </article>
+            <article className="artist-analytics-metric">
+              <span className="artist-analytics-metric-icon"><i className="fas fa-check-circle" aria-hidden="true" /></span>
+              <span className="artist-analytics-metric-label">Completion Rate</span>
+              <strong>{analyticsLoading ? '…' : '—'}</strong>
+              <span className="artist-analytics-metric-note">Not tracked yet</span>
+            </article>
+            <article className="artist-analytics-metric">
+              <span className="artist-analytics-metric-icon"><i className="fas fa-forward" aria-hidden="true" /></span>
+              <span className="artist-analytics-metric-label">Skip Rate</span>
+              <strong>{analyticsLoading ? '…' : '—'}</strong>
+              <span className="artist-analytics-metric-note">Not tracked yet</span>
+            </article>
+            <article className="artist-analytics-metric">
+              <span className="artist-analytics-metric-icon"><i className="fas fa-clock" aria-hidden="true" /></span>
+              <span className="artist-analytics-metric-label">Avg. Listen Time</span>
+              <strong>{analyticsLoading ? '…' : '—'}</strong>
+              <span className="artist-analytics-metric-note">Not tracked yet</span>
+            </article>
           </div>
+
+          <div className="artist-analytics-panels">
+            <section className="artist-analytics-panel artist-analytics-song-panel">
+              <div className="artist-analytics-panel-header">
+                <div>
+                  <h3>Song Performance</h3>
+                  <p>Recorded plays during the selected period</p>
+                </div>
+              </div>
+              {analyticsLoading ? (
+                <div className="artist-analytics-empty" role="status">Loading song performance...</div>
+              ) : periodTopSongs.length > 0 ? (
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart data={periodTopSongs} layout="vertical" margin={{ top: 8, right: 12, bottom: 0, left: 8 }}>
+                    <CartesianGrid stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" horizontal={false} />
+                    <XAxis type="number" allowDecimals={false} tick={{ fill: '#929baa', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis type="category" dataKey="title" width={130} tick={{ fill: '#d4dae3', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                      contentStyle={{ background: '#111827', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8, color: '#fff' }}
+                      formatter={(value) => [`${Number(value).toLocaleString()} plays`, 'Plays']}
+                    />
+                    <Bar dataKey="plays" name="Plays" fill="#facc15" radius={[0, 7, 7, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="artist-analytics-empty">No recorded plays during this period.</div>
+              )}
+            </section>
+
+            <section className="artist-analytics-panel artist-analytics-audience-panel">
+              <div className="artist-analytics-panel-header">
+                <div>
+                  <h3>Audience</h3>
+                  <p>Followers by location</p>
+                </div>
+              </div>
+              {analyticsLoading ? (
+                <div className="artist-analytics-empty" role="status">Loading audience data...</div>
+              ) : audienceByCountry.length > 0 ? (
+                <>
+                  <ResponsiveContainer width="100%" height={190}>
+                    <PieChart>
+                      <Pie data={audienceByCountry} dataKey="followers" nameKey="country" innerRadius={48} outerRadius={76} paddingAngle={3}>
+                        {audienceByCountry.map((entry: any, index: number) => (
+                          <Cell key={entry.country} fill={['#facc15', '#16a34a', '#60a5fa', '#c084fc', '#fb7185', '#22d3ee'][index % 6]} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={{ background: '#111827', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8, color: '#fff' }}
+                        formatter={(value, name) => [`${value} followers`, name]}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <ul className="artist-analytics-country-list">
+                    {audienceByCountry.slice(0, 4).map((entry: any) => (
+                      <li key={entry.country}><span>{entry.country}</span><strong>{entry.followers.toLocaleString()}</strong></li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <div className="artist-analytics-empty">No listener location data for this period yet.</div>
+              )}
+            </section>
+
+            <section className="artist-analytics-panel artist-analytics-supporters-panel">
+              <div className="artist-analytics-panel-header">
+                <div>
+                  <h3>Top Supporters</h3>
+                  <p>Your latest followers</p>
+                </div>
+              </div>
+              {analyticsLoading ? (
+                <div className="artist-analytics-empty" role="status">Loading supporters...</div>
+              ) : topSupporters.length > 0 ? (
+                <ul className="artist-analytics-supporter-list">
+                  {topSupporters.map((supporter: any) => (
+                    <li key={supporter.userId}>
+                      {supporter.avatar
+                        ? <img src={supporter.avatar} alt="" />
+                        : <span className="artist-analytics-supporter-avatar" aria-hidden="true">{supporter.name?.charAt(0)?.toUpperCase() || 'F'}</span>}
+                      <span className="artist-analytics-supporter-name">{supporter.name}</span>
+                      <strong>Fan</strong>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="artist-analytics-empty">No supporters yet.</div>
+              )}
+            </section>
+          </div>
+
+          <section className="artist-analytics-panel artist-analytics-alltime">
+            <div className="artist-analytics-panel-header">
+              <div>
+                <h3>All-time Track Performance</h3>
+                <p>Lifetime plays, likes, and estimated royalties by track</p>
+              </div>
+            </div>
+            {!stats?.topSongs?.length ? (
+              <div className="artist-analytics-empty">Upload your tracks to see individual performance.</div>
+            ) : (
+              <div className="artist-analytics-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Track</th>
+                      <th>Genre</th>
+                      <th>Total Plays</th>
+                      <th>Likes</th>
+                      <th>Estimated Royalties</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.topSongs.map((song: any) => (
+                      <tr key={song._id}>
+                        <td>{song.title}</td>
+                        <td>{song.genre || 'Afrobeat'}</td>
+                        <td>{(song.plays || 0).toLocaleString()}</td>
+                        <td>{(song.likes || 0).toLocaleString()}</td>
+                        <td>XAF {((song.plays || 0) * 1.5).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <RecommendationsPanel
+            audience="artist"
+            artistTopSong={periodTopSongs[0]}
+            periodLabel={`last ${analyticsPeriod} days`}
+            contentLoading={analyticsLoading}
+          />
         </div>
       )}
 
@@ -1653,24 +1974,15 @@ const ArtistDashboard: React.FC = () => {
       {/* Subscription Plan */}
       {activeView === 'subscription' && (
         <div className="section-card">
-          <div className="section-header"><h2>Artist Subscription Plans</h2><button className="btn-camsound-outline" onClick={() => { setShowBilling(true); fetchBillingHistory(); }}><i className="fas fa-receipt" /> Manage Billing</button></div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 24 }}>
-            {plans.map(p => (
-              <div key={p._id} style={{ padding: 24, background: 'var(--bg-tertiary)', borderRadius: 12, border: '1px solid var(--border-color)', textAlign: 'center' }}>
-                <h3 style={{ margin: '0 0 12px' }}>{p.name}</h3>
-                <div style={{ fontSize: '2rem', fontWeight: 700, color: 'var(--accent-color)', marginBottom: 24 }}>XAF {Number(p.price).toLocaleString()}</div>
-                <div style={{ color: 'var(--text-muted)', marginBottom: 24, minHeight: 60 }}>{p.description}</div>
-                <button
-                  className="btn-camsound-yellow"
-                  style={{ width: '100%', justifyContent: 'center' }}
-                  onClick={() => setSelectedSubPlan(p)}
-                >
-                  <i className="fas fa-mobile-alt" style={{ marginRight: 6 }} /> ⚡ Pay with MTN MoMo
-                </button>
-              </div>
-            ))}
-            {plans.length === 0 && <p>Loading plans...</p>}
-          </div>
+          <div className="section-header"><h2>Artist Subscription Plans</h2><button className="btn-camsound-outline" onClick={openBilling}><i className="fas fa-receipt" /> Manage Billing &amp; Payments</button></div>
+          <SubscriptionPlansGrid
+            plans={plans}
+            currentPlanName={currentPlanName}
+            currentPlanTier={currentPlanTier}
+            loading={plansLoading}
+            error={plansError}
+            onSelect={(plan) => setSelectedSubPlan(plan)}
+          />
 
           {subscriptionMessage && (
             <div style={{ marginTop: 20, padding: 16, borderRadius: 12, background: 'rgba(39, 174, 96, 0.08)', color: '#27ae60' }}>
@@ -1722,14 +2034,181 @@ const ArtistDashboard: React.FC = () => {
         </div>
       )}
 
-      {showBilling && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.72)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div className="section-card" style={{ width: '100%', maxWidth: 620, maxHeight: '85vh', overflow: 'auto' }}>
-            <div className="section-header"><h2>Billing History</h2><button className="btn-camsound-outline" onClick={() => setShowBilling(false)} aria-label="Close billing history"><i className="fas fa-times" /></button></div>
-            <p style={{ color: 'var(--text-muted)' }}>Current payment method: Mobile Money</p>
-            {billingHistory.length === 0 ? <p style={{ color: 'var(--text-muted)' }}>No billing records yet.</p> : <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{billingHistory.map(payment => <div key={payment._id} style={{ display: 'flex', justifyContent: 'space-between', padding: 12, background: 'var(--bg-tertiary)', borderRadius: 8 }}><span>{payment.createdAt ? new Date(payment.createdAt).toLocaleDateString() : '—'}</span><strong>XAF {payment.amount || 0}</strong><span>{payment.status || 'pending'}</span></div>)}</div>}
+      {showBilling && createPortal(
+        <Modal
+          isOpen={showBilling}
+          title="Manage Billing"
+          onClose={closeBilling}
+          size="lg"
+          className="artist-billing-modal"
+        >
+          <div className="artist-billing-content">
+            {billingError && <p className="artist-billing-error" role="alert">{billingError}</p>}
+
+            <div className="artist-billing-columns">
+              <section className="artist-billing-section" aria-labelledby="billing-payment-method-title">
+                <h4 id="billing-payment-method-title">Current Payment Method</h4>
+                <div className="artist-billing-method-card">
+                  <span className="artist-billing-method-icon" aria-hidden="true">
+                    <i className="fas fa-mobile-alt" />
+                  </span>
+                  <div className="artist-billing-method-details">
+                    <strong>
+                      {billingLoading
+                        ? 'Loading payment method...'
+                        : billingError
+                          ? 'Payment method unavailable'
+                        : savedMomoPhone
+                          ? `MTN MoMo: ${maskMomoNumber(savedMomoPhone)}`
+                          : 'MTN MoMo account not linked'}
+                    </strong>
+                    <span className={activeBillingSubscription?.status === 'active' ? 'artist-billing-active' : 'artist-billing-inactive'}>
+                      {billingLoading
+                        ? 'Checking subscription...'
+                        : billingError
+                          ? 'Subscription status unavailable'
+                        : activeBillingSubscription?.status === 'active'
+                        ? `Active Subscription${activeBillingSubscription.planName ? ` · ${activeBillingSubscription.planName}` : ''}`
+                        : 'No active subscription'}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="artist-billing-update-button"
+                  onClick={() => {
+                    setBillingPhone(savedMomoPhone.replace(/\D/g, '').replace(/^237/, ''));
+                    setBillingPhoneError('');
+                    setBillingPhoneMessage('');
+                    setEditingBillingPhone(true);
+                  }}
+                  disabled={billingLoading}
+                >
+                  <i className="fas fa-pen-to-square" aria-hidden="true" />
+                  {savedMomoPhone ? 'Update MoMo Account' : 'Add MoMo Account'}
+                </button>
+                {billingPhoneMessage && <p className="artist-billing-success" role="status">{billingPhoneMessage}</p>}
+              </section>
+
+              <section className="artist-billing-section" aria-labelledby="billing-history-title">
+                <h4 id="billing-history-title">Billing History</h4>
+                <div className="artist-billing-history">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Amount</th>
+                        <th scope="col">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {billingLoading ? (
+                        <tr><td colSpan={3} className="artist-billing-empty">Loading billing history...</td></tr>
+                      ) : billingError ? (
+                        <tr><td colSpan={3} className="artist-billing-empty">Unable to load billing history.</td></tr>
+                      ) : billingHistory.length === 0 ? (
+                        <tr><td colSpan={3} className="artist-billing-empty">No billing records yet.</td></tr>
+                      ) : billingHistory.map((payment) => {
+                        const status = (payment.status || 'pending').toLowerCase();
+                        const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
+                        const currency = payment.currency === 'XAF' || !payment.currency ? 'FCFA' : payment.currency;
+                        return (
+                          <tr key={payment._id}>
+                            <td>{formatBillingDate(payment.createdAt)}</td>
+                            <td>{Number(payment.amount || 0).toLocaleString()} {currency}</td>
+                            <td><span className={`artist-billing-status artist-billing-status--${status}`}>{statusLabel}</span></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+
+            <div className="artist-billing-renewal" role="status">
+              <i className="fas fa-triangle-exclamation" aria-hidden="true" />
+              <p>
+                {billingLoading
+                  ? 'Loading subscription details...'
+                  : billingError
+                    ? 'Subscription details are unavailable right now. Please try again.'
+                  : activeBillingSubscription?.status === 'active'
+                  ? activeBillingSubscription.endDate
+                    ? `${activeBillingSubscription.autoRenew ? 'Your subscription will renew' : 'Your subscription ends'} on ${formatBillingDate(activeBillingSubscription.endDate)}.`
+                    : 'Your subscription is active. Review your plan details before making changes.'
+                  : 'You do not have an active subscription. Choose a plan to get started.'}
+              </p>
+            </div>
+
+            <div className="artist-billing-footer">
+              <button type="button" className="artist-billing-secondary-button" onClick={closeBilling}>
+                Close
+              </button>
+              <button type="button" className="artist-billing-change-button" onClick={closeBilling}>
+                <i className="fas fa-credit-card" aria-hidden="true" />
+                Change Subscription Plan
+              </button>
+            </div>
           </div>
-        </div>
+        </Modal>,
+        document.body,
+      )}
+
+      {showBilling && editingBillingPhone && createPortal(
+        <div className="artist-momo-update-overlay" onClick={closeMomoUpdate}>
+          <section
+            className="artist-momo-update-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="artist-momo-update-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="artist-momo-update-hero">
+              <span className="artist-momo-update-brand">MTN MoMo</span>
+              <span className="artist-momo-update-icon" aria-hidden="true">
+                <i className="fas fa-money-bill-wave" />
+              </span>
+              <h2 id="artist-momo-update-title">Update MoMo Account</h2>
+              <p>Change your payment number</p>
+            </header>
+            <form className="artist-momo-update-form" onSubmit={handleSaveBillingPhone}>
+              <label htmlFor="billing-momo-phone">NEW MOMO NUMBER</label>
+              <div className="artist-momo-update-input">
+                <span>CM&nbsp; +237</span>
+                <input
+                  id="billing-momo-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  placeholder="6XX XXX XXX"
+                  value={billingPhone}
+                  onChange={(event) => {
+                    setBillingPhone(event.target.value);
+                    setBillingPhoneError('');
+                  }}
+                  aria-invalid={Boolean(billingPhoneError)}
+                  aria-describedby={billingPhoneError ? 'billing-momo-error' : 'billing-momo-help'}
+                  autoFocus
+                />
+              </div>
+              {billingPhoneError && <p id="billing-momo-error" className="artist-momo-update-error" role="alert">{billingPhoneError}</p>}
+              <p id="billing-momo-help" className="artist-momo-update-help">
+                <i className="fas fa-circle-info" aria-hidden="true" />
+                Your future subscription payments and earnings withdrawals will be processed using this number.
+              </p>
+              <button type="submit" className="artist-momo-update-submit" disabled={savingBillingPhone}>
+                <i className="fas fa-floppy-disk" aria-hidden="true" />
+                {savingBillingPhone ? 'Updating...' : 'Update Account'}
+              </button>
+              <button type="button" className="artist-momo-update-cancel" onClick={closeMomoUpdate} disabled={savingBillingPhone}>
+                Cancel
+              </button>
+            </form>
+          </section>
+        </div>,
+        document.body,
       )}
 
       {/* Edit Song Modal */}
@@ -1781,7 +2260,7 @@ const ArtistDashboard: React.FC = () => {
           onClose={() => setMomoWithdrawModalOpen(false)}
           mode="withdrawal"
           amount={Number(withdrawalAmount) || 5000}
-          initialPhone={withdrawalMomoNumber || ''}
+          initialPhone={withdrawalMomoNumber || savedMomoPhone}
           onSuccess={async () => {
             setWithdrawalMessage(`Withdrawal of ${Number(withdrawalAmount).toLocaleString()} FCFA successfully processed via MTN MoMo.`);
             setWithdrawalAmount('');
@@ -1800,8 +2279,11 @@ const ArtistDashboard: React.FC = () => {
           amount={Number(selectedSubPlan.price) || 0}
           planName={selectedSubPlan.name}
           planPeriod={selectedSubPlan.period || '/month'}
+          initialPhone={savedMomoPhone}
           onSuccess={() => {
             setSubscriptionMessage(`Subscribed to ${selectedSubPlan.name} plan via MTN MoMo 🎉`);
+            setCurrentPlanName(selectedSubPlan.name);
+            setCurrentPlanTier(/vip|premium|pro|annual/i.test(selectedSubPlan.name) ? 'premium' : null);
           }}
         />
       )}

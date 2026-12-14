@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { featuredService } from '../services/api';
 
 export interface CarouselSlide {
   id: string;
@@ -83,14 +84,39 @@ interface HeroCarouselProps {
 }
 
 export const HeroCarousel: React.FC<HeroCarouselProps> = ({
-  slides = DEFAULT_SLIDES,
+  slides: suppliedSlides,
   autoPlayInterval = 6000,
   className = '',
   isFullWidth = true,
 }) => {
+  const [featuredSlides, setFeaturedSlides] = useState<CarouselSlide[]>([]);
+  const slides = suppliedSlides ?? (featuredSlides.length ? featuredSlides : DEFAULT_SLIDES);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    if (suppliedSlides) return;
+    let cancelled = false;
+    featuredService.getFeatured().then((res) => {
+      const items = res.data?.data ?? [];
+      const mapped = items.filter((item: any) => item.title && item.image).map((item: any, index: number) => ({
+        id: item._id || `featured-${index}`,
+        badge: 'FEATURED ON CAMSOUND',
+        badgeIcon: 'fa-sparkles',
+        title: item.title,
+        subtitle: item.type ? String(item.type).toUpperCase() : 'MUSIC AND ARTISTS',
+        description: item.description || '',
+        image: item.image,
+        primaryBtnText: 'Explore',
+        primaryBtnLink: item.link || (item.type === 'artist' && item.itemId ? `/artists/${item.itemId}` : '/browse'),
+      }));
+      if (!cancelled) setFeaturedSlides(mapped);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [suppliedSlides]);
+
+  useEffect(() => { setCurrentIndex(0); setProgress(0); }, [slides.length]);
 
   const nextSlide = useCallback(() => {
     setCurrentIndex((prev) => (prev + 1) % slides.length);

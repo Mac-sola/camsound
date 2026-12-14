@@ -241,7 +241,7 @@
 - `status` (enum: 'active', 'completed', 'cancelled')
 - `created_at` (timestamp)
 
-### 23. **User_Notification_SETTINGS Table**
+### 23. **User_Notification_Settings Table**
 - `user_id` (Foreign Key → users)
 - `notif_new_followers` (tinyint/boolean, default 1)
 - `notif_comments` (tinyint/boolean, default 1)
@@ -308,6 +308,1502 @@
 
 ## FRONTEND STRUCTURE & DASHBOARDS
 
-<!-- Full frontend spec omitted here for brevity in the WORK-IN-PROGRESS; see original MERN_MIGRATION_PROMPT.md for full UI sections (Fan, Artist, Admin) -->
+### A. FAN DASHBOARD (fan.html)
+Located in: `fan.html` with styling from `css/fan-dashboard.css` and logic in `Js/fan.js`
 
-Refer to the full `MERN_MIGRATION_PROMPT.md` file for complete details.
+#### Navigation Sections:
+
+**DISCOVER Section (4 Views)**
+1. **Home View** (loadDiscoverView)
+   - Hero welcome section with user stats (daily plays, new releases, trending artists)
+   - New Releases section - carousel of recently uploaded songs
+   - Trending Songs - sorted by play count
+   - Browse by Genre - genre chips for filtering
+   - Continue Listening - recently played songs
+   - Recommended Playlists - suggested public playlists
+   - Trending Artists - artists sorted by followers
+   - Favorite Artists section (if user follows artists)
+   - Community Activity Feed
+   
+2. **Browse View** (loadBrowseView)
+   - All songs grid
+   - All artists grid
+   - Search/filter functionality (by title, artist, genre)
+   - Play buttons on each song
+   - Follow buttons on artists
+   
+3. **Genres View** (loadGenresView)
+   - Genre cards (Makossa, Bikutsi, Afrobeat, Traditional, Assiko, Gospel, Hip Hop)
+   - Click to view songs by genre
+   - Category descriptions
+   
+4. **Community View** (loadCommunityView)
+   - Activity feed
+   - Discussions (if implemented)
+   - User interactions
+
+**MY MUSIC Section (3 Views)**
+5. **My Music View** (loadMyMusicView)
+   - Grid of favorite/liked songs
+   - Add to playlist button on each song
+   - Remove from favorites
+   - Play song
+   
+6. **Playlists View** (loadPlaylistsView)
+   - All user playlists as cards
+   - Create new playlist button (modal popup)
+   - Edit/delete playlist options
+   - View playlist details and songs
+   
+7. **History View** (loadHistoryView)
+   - Listening history list
+   - Recently played songs with timestamps
+   - Clear history button
+   - Time ago display (e.g., "2 hours ago")
+
+**FOLLOWING Section (2 Views)**
+8. **Following View** (loadFollowingView)
+   - Grid of followed artists
+   - Artist names, avatars, follower counts
+   - Unfollow button
+   - Artist activity/new releases
+   
+9. **Notifications View** (loadNotificationsView)
+   - List of notifications
+   - Notification types: new followers, comments, releases, system messages
+   - Mark as read
+   - Delete notification
+   - Real-time updates (poll every 10 seconds)
+
+**ACCOUNT Section (4 Views + Special)**
+10. **Profile View** (loadProfileView)
+    - User profile card
+    - Profile picture (with upload)
+    - Username, email, bio
+    - Join date
+    - Member since (year)
+    - Edit profile button (modal)
+    
+11. **Settings View** (loadSettingsView)
+    - Theme preferences (if applicable)
+    - Privacy settings
+    - Notification preferences (checkboxes)
+      - New followers notifications
+      - Comments notifications
+      - Stream milestones
+      - Revenue updates (for artists)
+      - Marketing emails
+    - Display preferences
+    
+12. **Logout** 
+    - Session cleanup
+    - Redirect to login
+    
+13. **Get Premium** (Special)
+    - MoMo payment modal
+    - Subscription plans display
+    - Upgrade prompt
+
+#### UI Components
+
+**Top Bar (Always Visible)**
+- Search box (real-time search with debounce 300ms)
+- Notification bell icon with badge counter
+- User profile dropdown (avatar, name)
+- Mobile hamburger menu (toggle sidebar)
+
+**Sidebar (Collapsible on Mobile)**
+- Platform logo and description
+- Navigation sections with icons
+- Badge indicators (favorites count, playlist count, following count, notifications count)
+- Quick Stats collapsible widget (Total Plays, Songs Liked, Hours Listened)
+
+**Audio Player Modal**
+- Now playing song with cover art
+- Play/pause button
+- Previous/Next buttons
+- Progress bar (clickable seek)
+- Volume control
+- Time display (current / total duration)
+- Download button
+- Genre display
+
+**Song Card Components**
+- Album art/cover image
+- Song title
+- Artist name
+- Duration
+- Play count badge
+- Play button (triggers modal player)
+- Heart/favorite button (toggles like state)
+- Add to playlist button (opens modal)
+
+**Playlist Card Components**
+- Playlist name
+- Playlist cover (from first song or default)
+- Song count
+- Play button
+- Edit/delete buttons (for user playlists)
+
+**Artist Card Components**
+- Artist avatar
+- Artist name
+- Genre badge
+- Follower count
+- Follow/unfollow button
+- Monthly listener count (if available)
+- Navigate to artist profile (optional)
+
+---
+
+### B. ARTIST DASHBOARD (artist.html)
+Located in: `artist.html` with styling from `css/artist-dashboard.css` and logic in `Js/artist.js`
+
+#### Navigation Sections:
+
+1. **Dashboard Overview** (loadDashboard)
+   - Quick stats cards (total streams, followers, revenue earned, songs uploaded)
+   - Stream graph/chart (Chart.js)
+   - Top 5 songs by plays
+   - Recent releases
+   - Upcoming milestones
+   - Revenue this month
+   
+2. **Profile Management** (loadProfileView)
+   - Artist profile form:
+     - Artist name/stage name
+     - Real name
+     - Genre selection dropdown
+     - Bio/description textarea
+     - Location
+     - Website URL
+     - Social media links (Instagram, Twitter, Facebook, YouTube)
+     - Avatar upload
+     - Cover image upload
+   - Verification status badge
+   - Verification request button (if not verified)
+   
+3. **Music Uploads** (loadMusicView)
+   - Upload new song form:
+     - Song title input
+     - Genre selection
+     - Description/lyrics textarea
+     - Audio file upload (drag & drop supported)
+     - Cover art image upload
+     - Publish immediately vs. schedule release
+   - Recently uploaded songs list
+   - Edit song details (modal)
+   - Delete song button (with confirmation)
+   - Song status badges (active, pending moderation, blocked)
+   - Moderation notes display (if rejected)
+   
+4. **Performance & Analytics** (loadAnalyticsView)
+   - Streaming analytics chart (plays over time, e.g., last 30 days)
+   - Top songs performance table (title, plays, likes, downloads)
+   - Geography distribution (if available)
+   - Genre performance
+   - Listener demographics (if available)
+   - Export analytics button (PDF/CSV)
+   - Date range selector (last week, month, year, custom)
+   
+5. **Social Interaction** (loadSocialView)
+   - Comments on songs (list with user info)
+   - Pin/unpin important comments
+   - Delete inappropriate comments
+   - Reply to comments functionality
+   - Followers list
+   - New followers notifications
+   
+6. **Revenue & Royalties** (loadRevenueView)
+   - Total earnings display
+   - Royalty breakdown by song
+   - Payment history table (date, amount, status)
+   - Pending payouts
+   - Earnings chart (monthly)
+   - Royalty calculation details (plays × rate)
+   
+7. **Subscription Plan** (loadSubscriptionView)
+   - Current plan display
+   - Plan features list
+   - Upgrade options
+   - Billing information
+   - Cancel subscription button
+   
+8. **Notifications** (loadNotificationsView)
+   - Notification list with types
+   - Mark as read/unread
+   - Delete notification
+   - Notification preferences link
+
+#### UI Components
+
+**Top Bar**
+- Notification dropdown with recent notifications
+- Profile dropdown (avatar, name, logout)
+- Hamburger menu (mobile)
+
+**Sidebar Navigation**
+- Dashboard Overview
+- Profile Management
+- Music Uploads
+- Performance & Analytics
+- Social Interaction
+- Revenue & Royalties
+- Subscription Plan
+- Notifications
+- Logout
+
+**Charts**
+- Stream trend line chart (Chart.js)
+- Top songs bar chart
+- Genre performance pie chart
+
+**Audio Player Modal** (for preview during upload or testing)
+- Same as fan dashboard
+
+---
+
+### C. ADMIN DASHBOARD (admin.html)
+Located in: `admin.html` with styling from `css/dashboard.css` and logic in `Js/admin.js`
+
+#### Navigation Sections:
+
+1. **Dashboard Overview** (loadDashboard)
+   - Platform statistics:
+     - Total users count
+     - Total artists count
+     - Total songs count
+     - Total revenue
+     - Monthly user growth chart
+     - Platform metrics (active users, monthly listeners)
+   - Charts:
+     - User growth trend (line chart)
+     - Artist distribution by genre (pie chart)
+     - Revenue trend (area chart)
+     - Platform activity heatmap
+   - Recent activity feed
+   - Top performing songs
+   - Top performing artists
+   - Recent signups
+   - Recent song uploads
+   
+2. **Users Management** (loadUsersView)
+   - Users table/list with columns:
+     - Username
+     - Email
+     - User type (fan, artist, admin)
+     - Join date
+     - Status (active, suspended, banned)
+     - Actions (view, edit, ban/suspend, delete)
+   - Filter by:
+     - User type
+     - Status
+     - Date range
+   - Search functionality
+   - Bulk actions (ban, delete, export)
+   - View user details modal:
+     - Full profile info
+     - User activity
+     - Subscription status
+     - Account creation/modification history
+   
+3. **Artists Management** (loadArtistsView)
+   - Artists table with columns:
+     - Artist name
+     - Real name
+     - Genre
+     - Followers count
+     - Songs count
+     - Verification status (verified, pending, rejected)
+     - Status (active, blocked)
+     - Actions (view, verify, reject, block)
+   - Filter by:
+     - Verification status
+     - Genre
+     - Status
+   - Pending verification queue (prominent)
+   - Artist profile details modal:
+     - All profile info
+     - Revenue stats
+     - Song list
+     - Follower list
+     - Rejection reason (if applicable)
+   - Approve verification button
+   - Reject verification button (with reason)
+   - Block artist button (with reason)
+   - View artist revenue/royalties
+   
+4. **Songs Moderation** (loadSongsView)
+   - Songs table with columns:
+     - Title
+     - Artist name
+     - Genre
+     - Upload date
+     - Moderation status (pending, approved, rejected, blocked)
+     - Status (active, pending, blocked)
+     - Plays count
+     - Actions (view, approve, reject, block)
+   - Filter by:
+     - Moderation status
+     - Upload date range
+     - Genre
+     - Status
+   - Pending moderation queue (prominent, sorted by upload date)
+   - Song details modal:
+     - Full metadata
+     - Cover art preview
+     - Audio player for preview
+     - Artist info
+     - Play statistics
+   - Approve moderation button
+   - Reject moderation button (with reason input)
+   - Block/unblock song button
+   - View song analytics
+   - Moderation notes display/input
+   
+5. **Subscription Plans** (loadSubscriptionsView)
+   - Plans table:
+     - Plan name (Free, Basic, Premium)
+     - Price
+     - Currency
+     - Period (monthly, yearly)
+     - Features list
+     - Is popular flag
+     - Edit/delete buttons
+   - Add new plan button
+   - Edit plan modal:
+     - Plan name
+     - Price input
+     - Features (add/remove features)
+     - Popular toggle
+     - Button text customization
+     - Button style customization
+   - Delete plan button (with confirmation)
+   - View active subscriptions by plan
+   
+6. **Reports Management** (loadReportsView)
+   - Reports table:
+     - Report type (user, song, playlist)
+     - Reporter info
+     - Reported user/content
+     - Reason
+     - Status (pending, reviewed, resolved)
+     - Date submitted
+     - Actions (view, resolve, dismiss)
+   - Filter by status, date, type
+   - Report details modal:
+     - Full report text
+     - Evidence/details
+     - Reported content preview
+     - Reporter info
+     - Resolution options
+   - Mark as resolved button
+   - Dismiss button
+   - Take action button (ban user, delete content, etc.)
+   
+7. **Settings** (loadSettingsView)
+   - Platform settings form:
+     - Platform name
+     - Platform description
+     - Support email
+     - Currency
+     - Default language
+     - Ad settings (enable/disable ads)
+     - Email notification settings
+     - Media storage settings
+   - Save settings button
+   - Reset to defaults button
+
+#### UI Components
+
+**Top Bar**
+- Global search (search users, artists, songs)
+- Notifications button
+- Admin profile dropdown
+- Language toggle (if multilingual)
+
+**Sidebar Navigation**
+- Dashboard
+- Users Management
+- Artists Management
+- Songs Moderation
+- Subscription Plans
+- Reports Management
+- Settings
+- Logout
+
+**DataTables**
+- Sortable columns
+- Filterable columns
+- Pagination (10, 25, 50 items per page)
+- Search within table
+- Bulk selection checkboxes
+- Export functionality (CSV, Excel)
+
+**Charts**
+- User growth line chart
+- Revenue area chart
+- Genre distribution pie chart
+- Artist distribution bar chart
+- Platform activity heatmap
+
+---
+
+## API ENDPOINTS (Backend Routes)
+
+### Authentication Routes
+
+#### POST `/backend/api/login.php`
+- **Description:** User login
+- **Request Body:**
+  ```json
+  {
+    "email": "user@email.com",
+    "password": "password123"
+  }
+  ```
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "message": "Login successful",
+    "data": {
+      "user": {
+        "id": 1,
+        "name": "John Doe",
+        "email": "john@example.com",
+        "type": "fan",
+        "avatar": "url",
+        "isLoggedIn": true
+      },
+      "csrf_token": "token_hash"
+    }
+  }
+  ```
+
+#### GET `/backend/api/session.php`
+- **Description:** Validate current session
+- **Request:** No body
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "user": { ...user data... },
+      "csrf_token": "token_hash"
+    }
+  }
+  ```
+
+#### POST `/backend/api/logout.php`
+- **Description:** Destroy session and logout
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "message": "Logged out successfully"
+  }
+  ```
+
+#### POST `/auth/signup-logic.js` Handler
+- **Description:** User signup/registration
+- **Request Body:**
+  ```json
+  {
+    "name": "New User",
+    "email": "new@email.com",
+    "password": "password123",
+    "type": "fan" | "artist"
+  }
+  ```
+
+---
+
+### User Routes
+
+#### GET `/backend/api/users.php`
+- **Description:** Get all users (admin only) or specific user info
+- **Query Parameters:**
+  - `id` (optional) - Get specific user by ID
+  - `type` (optional) - Filter by user type (fan, artist, admin)
+  - `status` (optional) - Filter by status (active, banned, suspended)
+- **Response:** User list or single user object
+
+#### POST `/backend/api/users.php`
+- **Description:** Create new user (admin only)
+- **Request Body:** User data (name, email, password, type)
+
+#### PUT `/backend/api/users.php`
+- **Description:** Update user (self or admin)
+- **Request Body:** Fields to update
+
+#### DELETE `/backend/api/users.php`
+- **Description:** Delete user (admin only)
+- **Query Parameters:**
+  - `id` - User ID to delete
+
+#### GET `/backend/api/me.php`
+- **Description:** Get current logged-in user info
+- **Response:** Current user object with all details
+
+---
+
+### Artist Routes
+
+#### GET `/backend/api/artists.php`
+- **Description:** Get all artists or specific artist
+- **Query Parameters:**
+  - `id` (optional) - Get specific artist
+  - `user_id` (optional) - Get artist by user ID
+  - `genre` (optional) - Filter by genre
+  - `verification` (optional) - Filter by verification status
+- **Response:** Artists list or single artist object
+
+#### POST `/backend/api/artists.php`
+- **Description:** Create artist profile (for user converting to artist)
+- **Request Body:**
+  ```json
+  {
+    "name": "Artist Name",
+    "genre": "Afrobeat",
+    "bio": "About artist",
+    "real_name": "Real Name"
+  }
+  ```
+
+#### PUT `/backend/api/artists.php`
+- **Description:** Update artist profile
+- **Request Body:** Artist fields to update
+
+#### POST `/backend/api/artists.php?action=verify`
+- **Description:** Verify artist (admin only)
+- **Request Body:** `{ "artist_id": 1, "verification": "approved" }`
+
+#### POST `/backend/api/artists.php?action=block`
+- **Description:** Block artist (admin only)
+- **Request Body:** `{ "artist_id": 1, "status": "blocked" }`
+
+---
+
+### Songs Routes
+
+#### GET `/backend/api/songs.php`
+- **Description:** Get all songs or filter by criteria
+- **Query Parameters:**
+  - `id` (optional) - Get specific song
+  - `artist_id` (optional) - Filter by artist
+  - `genre` (optional) - Filter by genre
+  - `status` (optional) - Filter by status (active, pending, blocked)
+  - `sort` (optional) - Sort by (plays, date, likes)
+  - `limit` (optional) - Limit results
+- **Response:** Songs list
+
+#### POST `/backend/api/songs.php`
+- **Description:** Upload new song
+- **Request Body (multipart/form-data):**
+  - `title` - Song title
+  - `genre` - Genre
+  - `description` - Song description
+  - `audio_file` - Audio file upload
+  - `cover_art` - Cover image upload
+  - `duration` - Song duration
+- **Response:** Created song object
+
+#### PUT `/backend/api/songs.php`
+- **Description:** Update song details (artist or admin)
+- **Request Body:** Song fields to update
+
+#### DELETE `/backend/api/songs.php`
+- **Description:** Delete song (artist or admin)
+- **Query Parameters:** `id` - Song ID
+
+#### POST `/backend/api/songs.php?action=approve`
+- **Description:** Approve song moderation (admin)
+- **Request Body:** `{ "song_id": 1 }`
+
+#### POST `/backend/api/songs.php?action=reject`
+- **Description:** Reject song moderation (admin)
+- **Request Body:** `{ "song_id": 1, "reason": "Invalid format" }`
+
+#### POST `/backend/api/songs.php?action=block`
+- **Description:** Block song (admin)
+- **Request Body:** `{ "song_id": 1, "reason": "Policy violation" }`
+
+---
+
+### Favorites/Likes Routes
+
+#### GET `/backend/api/favorites.php`
+- **Description:** Get current user's favorite songs
+- **Query Parameters:**
+  - `user_id` (optional) - Get specific user's favorites (admin)
+- **Response:** Array of favorite song IDs or song objects
+
+#### POST `/backend/api/favorites.php`
+- **Description:** Add song to favorites (like)
+- **Request Body:** `{ "song_id": 1 }`
+
+#### DELETE `/backend/api/favorites.php`
+- **Description:** Remove song from favorites (unlike)
+- **Query Parameters:** `song_id` - Song ID to unlike
+
+#### GET `/backend/api/favorites.php?action=toggle`
+- **Description:** Toggle favorite status
+- **Query Parameters:** `song_id` - Song ID
+
+---
+
+### Follows Routes
+
+#### GET `/backend/api/follows.php`
+- **Description:** Get artists followed by user
+- **Query Parameters:**
+  - `user_id` (optional) - Get specific user's follows
+- **Response:** Array of followed artist objects
+
+#### POST `/backend/api/follows.php`
+- **Description:** Follow artist
+- **Request Body:** `{ "artist_id": 1 }`
+
+#### DELETE `/backend/api/follows.php`
+- **Description:** Unfollow artist
+- **Query Parameters:** `artist_id` - Artist ID to unfollow
+
+#### GET `/backend/api/follows.php?action=toggle`
+- **Description:** Toggle follow status
+- **Query Parameters:** `artist_id` - Artist ID
+
+#### GET `/backend/api/follows.php?artist_id=1&action=followers`
+- **Description:** Get all followers of an artist
+- **Response:** Array of follower objects
+
+---
+
+### Playlists Routes
+
+#### GET `/backend/api/playlists.php`
+- **Description:** Get user's playlists or public playlists
+- **Query Parameters:**
+  - `user_id` (optional)
+  - `type` (optional) - 'public' or 'private'
+  - `id` (optional) - Get specific playlist
+- **Response:** Playlists list with songs
+
+#### POST `/backend/api/playlists.php`
+- **Description:** Create new playlist
+- **Request Body:**
+  ```json
+  {
+    "name": "My Playlist",
+    "description": "Description",
+    "is_public": false
+  }
+  ```
+
+#### PUT `/backend/api/playlists.php`
+- **Description:** Update playlist details
+- **Request Body:** Playlist fields to update
+
+#### DELETE `/backend/api/playlists.php`
+- **Description:** Delete playlist
+- **Query Parameters:** `id` - Playlist ID
+
+#### POST `/backend/api/playlists.php?action=add_song`
+- **Description:** Add song to playlist
+- **Request Body:** `{ "playlist_id": 1, "song_id": 5 }`
+
+#### DELETE `/backend/api/playlists.php?action=remove_song`
+- **Description:** Remove song from playlist
+- **Query Parameters:** `playlist_id=1&song_id=5`
+
+---
+
+### History Routes
+
+#### GET `/backend/api/history.php`
+- **Description:** Get user's listening history
+- **Query Parameters:**
+  - `limit` (optional) - Limit results
+  - `offset` (optional) - Pagination offset
+- **Response:** Array of recently played songs with timestamps
+
+#### POST `/backend/api/history.php`
+- **Description:** Add song to listening history (record play)
+- **Request Body:** `{ "song_id": 1 }`
+
+#### DELETE `/backend/api/history.php`
+- **Description:** Clear listening history (or delete single entry)
+- **Query Parameters:** `song_id` (optional) - If provided, delete specific entry
+
+---
+
+### Notifications Routes
+
+#### GET `/backend/api/notifications.php`
+- **Description:** Get user's notifications
+- **Query Parameters:**
+  - `user_id` (optional)
+  - `unread_only` (optional) - Get only unread notifications
+- **Response:** Array of notification objects
+
+#### POST `/backend/api/notifications.php`
+- **Description:** Create notification (system or triggered action)
+- **Request Body:**
+  ```json
+  {
+    "user_id": 1,
+    "message": "New follower!",
+    "type": "new_follower",
+    "target_id": 2
+  }
+  ```
+
+#### PUT `/backend/api/notifications.php`
+- **Description:** Mark notification as read
+- **Request Body:** `{ "notification_id": 1, "is_read": true }`
+
+#### DELETE `/backend/api/notifications.php`
+- **Description:** Delete notification
+- **Query Parameters:** `notification_id` - Notification ID
+
+---
+
+### Comments Routes
+
+#### GET `/backend/api/comments.php`
+- **Description:** Get comments on a song
+- **Query Parameters:**
+  - `song_id` - Song ID
+  - `type` (optional) - 'song' (default) or 'recent'
+- **Response:** Array of comments with user info
+
+#### POST `/backend/api/comments.php`
+- **Description:** Post comment on song
+- **Request Body:**
+  ```json
+  {
+    "song_id": 1,
+    "content": "Great song!",
+    "parent_id": null
+  }
+  ```
+
+#### PUT `/backend/api/comments.php`
+- **Description:** Edit comment (own comments or admin)
+- **Request Body:** `{ "comment_id": 1, "content": "Updated comment" }`
+
+#### DELETE `/backend/api/comments.php`
+- **Description:** Delete comment (own or admin)
+- **Query Parameters:** `comment_id`
+
+#### POST `/backend/api/comments.php?action=pin`
+- **Description:** Pin comment (artist or admin)
+- **Request Body:** `{ "comment_id": 1 }`
+
+---
+
+### Subscriptions Routes
+
+#### GET `/backend/api/subscriptions.php`
+- **Description:** Get subscription info
+- **Query Parameters:**
+  - `user_id` (optional)
+  - `id` (optional) - Get specific subscription
+- **Response:** Subscription object or list
+
+#### POST `/backend/api/subscriptions.php`
+- **Description:** Create subscription (after payment)
+- **Request Body:**
+  ```json
+  {
+    "user_id": 1,
+    "plan_name": "Premium",
+    "start_date": "2024-01-01",
+    "end_date": "2024-02-01"
+  }
+  ```
+
+#### PUT `/backend/api/subscriptions.php`
+- **Description:** Update subscription status
+- **Request Body:** Subscription fields
+
+#### DELETE `/backend/api/subscriptions.php`
+- **Description:** Cancel subscription
+- **Query Parameters:** `subscription_id`
+
+---
+
+### Plans Routes
+
+#### GET `/backend/api/plans.php`
+- **Description:** Get all subscription plans
+- **Response:**
+  ```json
+  [
+    {
+      "id": 1,
+      "name": "Free",
+      "price": 0,
+      "features": ["Browse", "Listen with ads"],
+      "period": "/month"
+    },
+    {
+      "id": 2,
+      "name": "Premium",
+      "price": 5000,
+      "features": ["Ad-free", "Offline listening", "High quality"],
+      "period": "/month",
+      "is_popular": true
+    }
+  ]
+  ```
+
+#### POST `/backend/api/plans.php` (Admin)
+- **Description:** Create new subscription plan
+- **Request Body:** Plan data
+
+#### PUT `/backend/api/plans.php` (Admin)
+- **Description:** Update plan
+
+#### DELETE `/backend/api/plans.php` (Admin)
+- **Description:** Delete plan
+
+---
+
+### Payments Routes
+
+#### POST `/backend/api/payment.php` or Payment handler
+- **Description:** Process payment (MoMo integration)
+- **Request Body:**
+  ```json
+  {
+    "amount": 5000,
+    "phone": "+237XXXXXXXXX",
+    "plan_id": 2,
+    "currency": "XAF"
+  }
+  ```
+- **Response:** Payment result with transaction ID
+
+#### GET `/backend/api/payments.php` (Admin)
+- **Description:** Get payment history
+- **Query Parameters:**
+  - `user_id` (optional)
+  - `status` (optional)
+  - `date_range` (optional)
+
+---
+
+### Withdrawals Routes
+
+#### POST `/backend/api/withdrawals.php` (Artist)
+- **Description:** Request earnings withdrawal
+- **Request Body:**
+  ```json
+  {
+    "amount": 10000,
+    "momo_number": "+237XXXXXXXXX"
+  }
+  ```
+
+#### GET `/backend/api/withdrawals.php` (Admin/Artist)
+- **Description:** Get withdrawal history
+- **Query Parameters:**
+  - `artist_id` (optional)
+  - `status` (optional)
+
+#### PUT `/backend/api/withdrawals.php` (Admin)
+- **Description:** Process withdrawal
+- **Request Body:** `{ "withdrawal_id": 1, "status": "completed" }`
+
+---
+
+### Stats Routes
+
+#### GET `/backend/api/stats.php`
+- **Description:** Get platform statistics
+- **Query Parameters:**
+  - `type` (optional) - 'global' (admin) or 'artist' (artist-specific)
+- **Response:**
+  ```json
+  {
+    "total_users": "1000",
+    "total_artists": "150",
+    "total_songs": "5000",
+    "total_revenue": "500000",
+    "monthly_growth": "12%",
+    "genre_distribution": [...],
+    "top_songs": [...],
+    "top_artists": [...]
+  }
+  ```
+
+---
+
+### Categories Routes
+
+#### GET `/backend/api/categories.php`
+- **Description:** Get all genres/categories
+- **Response:** Array of category objects
+
+---
+
+### Upload Routes
+
+#### POST `/backend/api/upload.php`
+- **Description:** Upload media files (audio, images)
+- **Request Body (multipart/form-data):**
+  - `file` - File upload
+  - `type` (optional) - 'song', 'avatar', 'cover'
+- **Response:**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "file_path": "uploads/songs/filename.mp3",
+      "file_size": 5242880,
+      "file_name": "filename.mp3"
+    }
+  }
+  ```
+
+#### Helper: `/backend/audio_duration.php`
+- **Description:** Get audio file duration
+- **Request Body:** `{ "file_path": "uploads/songs/file.mp3" }`
+- **Response:** `{ "duration": "4:32" }`
+
+---
+
+### Track Routes
+
+#### POST `/backend/api/track.php` (optional)
+- **Description:** Track user activity/analytics
+- **Request Body:** Activity data
+
+---
+
+### Storage Routes
+
+#### POST `/backend/api/storage.php`
+- **Description:** Client-side storage API (for settings, preferences)
+- **Query Parameters:** `action` (set, get, remove)
+
+---
+
+### Admin Routes
+
+#### GET `/backend/api/admin.php`
+- **Description:** Admin system info and statistics
+- **Query Parameters:**
+  - `action` - 'settings', 'users', 'artists', 'songs', 'revenue', etc.
+
+#### POST `/backend/api/admin.php`
+- **Description:** Admin actions (verify, block, moderate)
+- **Request Body:** Action-specific data
+
+---
+
+### Notification Settings Routes
+
+#### GET `/backend/api/notification_settings.php`
+- **Description:** Get user's notification preferences
+- **Response:**
+  ```json
+  {
+    "notif_new_followers": true,
+    "notif_comments": true,
+    "notif_stream_milestones": true,
+    "notif_revenue_updates": true,
+    "notif_marketing": false
+  }
+  ```
+
+#### POST `/backend/api/notification_settings.php`
+- **Description:** Update notification preferences
+- **Request Body:** Settings object
+
+---
+
+### Settings Routes
+
+#### GET `/backend/api/settings.php`
+- **Description:** Get platform settings
+- **Response:**
+  ```json
+  {
+    "platform_name": "CamSound",
+    "currency": "XAF",
+    "support_email": "support@camsound.com"
+  }
+  ```
+
+#### POST `/backend/api/settings.php` (Admin)
+- **Description:** Update platform settings
+- **Request Body:** Settings object
+
+---
+
+## KEY FEATURES & FUNCTIONALITY
+
+### 1. **Audio Playback & Music Player**
+- HTML5 audio element integration
+- Play/pause/next/previous controls
+- Progress bar with seek functionality
+- Volume control with slider
+- Currently playing song display with cover art
+- Duration and time tracking
+- Playlist continuous playback
+- Skip to next song
+- Loop modes (optional)
+- Shuffle mode (optional)
+
+### 2. **Search & Discovery**
+- Real-time search across songs, artists, playlists (debounced 300ms)
+- Filter by:
+  - Genre
+  - Artist
+  - Date range
+  - Popularity
+  - Duration
+- Browse all songs and artists
+- Genre browsing with category cards
+- Trending songs (sorted by plays)
+- New releases (sorted by date)
+- Recommended content (based on algorithm or featured)
+- Community activity feed
+
+### 3. **User Interactions**
+- Like/favorite songs
+- Add songs to playlists
+- Follow/unfollow artists
+- Comment on songs with threaded replies
+- Pin important comments
+- Report inappropriate content (songs, users, playlists)
+- View other user profiles (basic info)
+
+### 4. **Playlist Management**
+- Create custom playlists
+- Add/remove songs from playlists
+- Edit playlist name and description
+- Public/private toggles
+- View all playlists
+- Share playlists (if applicable)
+- Delete playlists
+- Sort playlists by date, name, song count
+
+### 5. **Listening History**
+- Track all songs played
+- Display recently played with timestamps
+- Time ago calculation (e.g., "2 hours ago")
+- Clear entire history
+- Delete individual history entries
+- Continue listening feature (resume from last played)
+
+### 6. **Artist Features**
+- Artist profile management
+- Song upload with metadata (title, genre, description)
+- Cover art upload
+- Song status tracking (uploaded, moderation, approved, blocked)
+- Artist verification request
+- Social media links on profile
+- Artist bio and location
+- Follower list
+- Song analytics (plays, likes, downloads)
+- Revenue tracking and royalties
+- Earnings withdrawal via mobile money
+- New follower notifications
+- Comment notifications
+- Milestone notifications (1000 plays, 100 followers, etc.)
+
+### 7. **Payment & Subscriptions**
+- Subscription plans display
+- Mobile money (MoMo) integration for payments
+- Plan selection and purchase flow
+- Subscription status tracking
+- Automatic expiration
+- Subscription cancellation
+- Upgrade/downgrade options
+- Payment history
+- Invoice generation (optional)
+
+### 8. **Admin Moderation**
+- Song moderation (approve/reject uploaded songs)
+- Artist verification (approve/reject artist profiles)
+- User management (ban, suspend, delete users)
+- Content reporting and resolution
+- Comment moderation
+- Song blocking for policy violations
+- Moderation notes and reason tracking
+- Bulk actions on users/songs
+
+### 9. **Notifications**
+- Real-time notifications (polling every 10 seconds)
+- Notification types:
+  - New follower
+  - Comment on song
+  - Song release (for followed artists)
+  - Stream milestone (1000 plays, etc.)
+  - Revenue update
+  - System messages
+  - Moderation status changes
+- Mark as read/unread
+- Delete notifications
+- Notification badges (unread count)
+- Notification preferences/settings
+
+### 10. **Analytics & Statistics**
+- **Platform-wide (Admin):**
+  - Total users, artists, songs counts
+  - Monthly/weekly user growth
+  - Revenue metrics
+  - Genre distribution
+  - Top performing songs/artists
+  - User demographics
+- **Artist-specific:**
+  - Total streams
+  - Plays per song
+  - Follower growth
+  - Revenue earned
+  - Likes/downloads
+  - Listener geography
+  - Genre performance
+  - Time-series analytics (last 30 days, year, etc.)
+- **User activity:**
+  - Total plays
+  - Listening time
+  - Favorite artists
+  - Most played songs
+
+### 11. **Session Management**
+- Server-side session validation
+- CSRF token generation and validation
+- Session persistence across page loads
+- Session timeout handling
+- Secure logout
+- Re-authentication on session expiry
+
+### 12. **Security Features**
+- Password hashing (bcrypt)
+- CSRF token protection
+- Input validation and sanitization
+- HTML escaping to prevent XSS
+- SQL injection prevention (prepared statements)
+- User authentication checks on all protected routes
+- Role-based authorization (fan, artist, admin)
+- HTTP-only cookies for sessions
+- CORS handling
+
+### 13. **Mobile Responsiveness**
+- Responsive sidebar (collapsible on mobile)
+- Touch-friendly buttons and interactive elements
+- Mobile-optimized navigation
+- Responsive grid layouts
+- Mobile-specific CSS (`mobile.css`)
+- Hamburger menu for navigation
+- Optimized font sizes for mobile
+- Viewport meta tag configuration
+
+### 14. **Theme & Styling**
+- Dark theme (primary color: #0F3D2E - Dark Forest Green)
+- Glassmorphism effect with backdrop blur
+- Gold/yellow accent color (#FACC15)
+- Smooth transitions and animations
+- Hover effects on cards and buttons
+- Responsive typography
+- Consistent spacing and layout
+- Font: Inter, Roboto (sans-serif) — use `Inter` for body text and `Roboto` for headings; fallbacks: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif.
+
+### 15. **File Upload**
+- Audio file upload (MP3, WAV, etc.)
+- Image upload (JPEG, PNG for avatars and cover art)
+- Drag & drop upload support
+- File size validation (max 64MB for audio)
+- File type validation
+- Upload progress tracking
+- Error handling and user feedback
+
+### 16. **Error Handling**
+- 404 errors for not found resources
+- 401/403 errors for unauthorized access
+- Validation error messages
+- User-friendly error notifications
+- Try-catch blocks for error handling
+- Error logging for debugging
+- Fallback UI for network errors
+
+### 17. **Data Persistence**
+- Browser localStorage for client-side preferences
+- Session storage for temporary data
+- Database persistence for all user data
+- Automatic session initialization on page load
+
+---
+
+## UI/UX SPECIFICATIONS
+
+### Design System
+- **Primary Color:** #0F3D2E (Dark Forest Green)
+- **Secondary Color:** #14532D (Rich Green)
+- **Accent Color:** #FACC15 (Gold/Yellow)
+- **Background:** #0B0F0C (Near-Black)
+- **Card Background:** #111827 (Dark Gray)
+- **Text Primary:** #FFFFFF (White)
+- **Text Secondary:** #D1D5DB (Light Gray)
+- **Text Muted:** #9CA3AF (Gray)
+
+### Visual Effects
+- **Glassmorphism:** Backdrop blur 12-24px, subtle borders, rounded corners
+- **Shadows:** Soft (4-15px), Medium (10-30px), Glow effects
+- **Transitions:** 0.3s cubic-bezier, 0.2s ease-in-out
+- **Hover Effects:** Scale 1.02, translateY(-6px), glow enhancement
+- **Rounded Corners:** 8px (small), 16px (medium), 20px (large)
+
+### Component States
+- **Buttons:** Primary (gold gradient), Secondary (transparent), Tertiary (outlined)
+- **Links:** Gold color, underline on hover
+- **Form Inputs:** Dark background, gold border on focus, glow effect
+- **Cards:** Dark background, lift on hover, smooth transitions
+- **Navigation:** Active indicator (gold left border), text color change on hover
+- **Badges:** Colored backgrounds based on type/status
+
+### Accessibility
+- Color contrast ratios: 15:1+ for white on dark, 7:1+ for gold on dark
+- Focus indicators on all interactive elements
+- ARIA labels for screen readers
+- Semantic HTML structure
+- Keyboard navigation support
+- Large touch targets for mobile (44px+)
+
+---
+
+## INSTALLATION & SETUP REQUIREMENTS
+
+### Backend Requirements
+- PHP 7.4+
+- MySQL 5.7+ or MariaDB 10.4+
+- Apache with .htaccess support
+- PDO PHP extension
+- Session support
+
+### Frontend Requirements
+- Modern browser (Chrome, Firefox, Safari, Edge)
+- JavaScript ES6+ support
+- Bootstrap 5
+- Chart.js for analytics
+- DataTables for admin tables
+- jQuery (for DataTables)
+- Font Awesome 6 icons
+
+### Project Configuration
+- Database connection in `backend/db.php`
+- Session configuration
+- CORS headers configuration
+- File upload paths and permissions
+- Email configuration (optional)
+- Payment gateway credentials (MoMo)
+
+---
+
+## ADDITIONAL NOTES FOR MERN MIGRATION
+
+### Key Considerations
+
+1. **Component Structure:**
+   - Break dashboard sections into React components
+   - Reusable card, button, form components
+   - Modal components for dialogs
+   - Chart component wrapper for Chart.js
+
+2. **State Management:**
+   - Consider Redux/Context API for global state (user, notifications, playlists)
+   - Local state for UI interactions (modal visibility, form inputs)
+
+3. **Routing:**
+   - Implement React Router for page navigation
+   - Protected routes for authenticated users
+   - Role-based routing for different dashboards
+
+4. **API Integration:**
+   - Use Axios or Fetch API for REST calls
+   - Implement interceptors for CSRF token
+   - Error handling and retry logic
+
+5. **Authentication Flow:**
+   - JWT tokens (recommended) or session-based
+   - Refresh token mechanism
+   - Protected routes with auth guards
+
+6. **Database:**
+   - MongoDB schema design (normalization vs. denormalization)
+   - Indexes for performance
+   - Connection pooling
+
+7. **Performance:**
+   - Code splitting for lazy loading
+   - Image optimization
+   - Caching strategies
+   - Debounce/throttle for search and scrolling
+
+8. **Testing:**
+   - Unit tests for components and utilities
+   - Integration tests for API calls
+   - E2E tests for critical flows
+
+9. **Deployment:**
+   - Frontend: Vercel, Netlify, or similar
+   - Backend: Heroku, AWS, DigitalOcean, or similar
+   - Database: MongoDB Atlas or self-hosted
+   - File storage: AWS S3 or similar
+
+---
+
+## FILE UPLOAD & STORAGE
+
+### Supported File Types
+- **Audio:** MP3, WAV, FLAC, OGG
+- **Images:** JPEG, PNG, WebP
+
+### Upload Limits
+- Audio files: Maximum 64MB
+- Image files: Maximum 10MB
+
+### Storage Paths
+- Songs: `uploads/songs/`
+- Avatars: `uploads/avatars/`
+- Cover Art: `uploads/artwork/`
+
+### Upload Handler
+- `backend/api/upload.php` - Handles all file uploads
+- Validates MIME types
+- Validates file sizes
+- Generates unique filenames
+- Returns file path for storage in database
+
+---
+
+## MOBILE MONEY INTEGRATION (MoMo)
+
+### Implementation Points
+- Payment modal integration (`momo.js`)
+- Phone number validation for MoMo
+- Transaction ID tracking
+- Payment status polling
+- Retry mechanism for failed payments
+- Payment confirmation UI
+
+### Flow
+1. User clicks "Get Premium" or "Subscribe"
+2. Payment modal opens with plan details
+3. User enters MoMo number and confirms
+4. System initiates payment request
+5. User receives USSD prompt
+6. User enters PIN to confirm
+7. System receives payment confirmation
+8. Subscription activated
+9. Confirmation notification sent to user
+
+---
+
+## TESTING SCENARIOS
+
+### Critical User Flows to Test
+1. **User Registration & Login**
+   - Sign up as fan
+   - Sign up as artist
+   - Login with valid credentials
+   - Login with invalid credentials
+   - Session persistence
+
+2. **Music Discovery & Playback**
+   - Browse songs by genre
+   - Search for songs/artists
+   - Play song and control playback
+   - Create and manage playlists
+   - Like/favorite songs
+
+3. **Artist Features**
+   - Upload song
+   - Edit song metadata
+   - View analytics
+   - Request artist verification
+   - Manage followers
+
+4. **Payments & Subscriptions**
+   - View subscription plans
+   - Purchase premium subscription
+   - Verify subscription status
+   - Cancel subscription
+
+5. **Admin Functions**
+   - Moderate songs
+   - Verify artists
+   - Ban users
+   - View platform statistics
+
+---
+
+## KNOWN ISSUES & CONSIDERATIONS
+
+1. **Emoji Encoding:** Some UTF-8 emoji characters show as broken in titles (needs file encoding fix)
+2. **Home View Layout:** Too many sections stacked vertically (needs reorganization)
+3. **Lazy Loading:** Featured content should implement lazy loading for performance
+4. **Database Population:** Empty database shows "No songs found" (needs seed data or sample uploads)
+5. **Notification Polling:** Could be optimized with WebSockets instead of polling
+
+---
+
+## RECOMMENDED NEXT FEATURES
+
+1. Smart recommendations based on listening history
+2. Collaborative playlists (multiple users editing)
+3. Offline mode with download capability
+4. Lyrics display synchronized with playback
+5. Live events and streaming
+6. Merchandise integration for artists
+7. Chat/messaging between fans and artists
+8. Podcast support
+9. Audio quality selection (128kbps, 320kbps, lossless)
+10. Equalizer and audio effects
+
+---
+
+## GLOSSARY OF KEY TERMS
+
+- **Fan:** Regular user who listens to music
+- **Artist:** Music creator who uploads and manages songs
+- **Admin:** Platform administrator with full control
+- **Moderation:** Review process for uploaded content before approval
+- **Royalties:** Earnings artists receive from plays
+- **Subscription:** Premium plan purchase for ad-free listening
+- **Playlist:** Custom collection of songs
+- **Follow:** Subscribe to artist updates
+- **Like/Favorite:** Mark song as preferred
+- **Verification:** Official artist badge after approval
+- **CSRF Token:** Security token for form submissions
+- **MoMo:** Mobile Money payment method
+
+---
+
+## API RESPONSE FORMAT STANDARD
+
+All API responses follow this format:
+
+```json
+{
+  "success": true/false,
+  "message": "Human readable message",
+  "data": {
+    // Actual response data
+  },
+  "errors": {
+    // Error details if success is false
+  }
+}
+```
+
+---
+
+## CONCLUSION
+
+This specification provides a complete blueprint of the CamSound platform. Use this as reference when implementing the MERN stack version to ensure feature parity and maintain the same user experience. All buttons, modals, interactions, and data flows described here should be replicated in the React components and Node.js backend services.
+

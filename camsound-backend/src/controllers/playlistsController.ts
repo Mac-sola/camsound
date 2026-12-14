@@ -1,6 +1,9 @@
 import { Request, Response } from 'express';
 import Playlist from '../models/Playlist';
 
+const isValidCoverColor = (color: unknown): color is string =>
+    typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color);
+
 export const getPlaylists = async (req: Request, res: Response) => {
     try {
         const playlists = await Playlist.find({ userId: req.user?.id })
@@ -30,9 +33,23 @@ export const getPlaylist = async (req: Request, res: Response) => {
 
 export const createPlaylist = async (req: Request, res: Response) => {
     try {
-        const { name, description, isPublic } = req.body;
-        if (!name) return res.status(400).json({ success: false, message: 'Name is required' });
-        const playlist = await Playlist.create({ userId: req.user?.id, name, description, isPublic });
+        const { name, description, isPublic, coverColor } = req.body;
+        if (typeof name !== 'string' || !name.trim()) {
+            return res.status(400).json({ success: false, message: 'Name is required' });
+        }
+        if (coverColor !== undefined && !isValidCoverColor(coverColor)) {
+            return res.status(400).json({ success: false, message: 'Invalid playlist cover color' });
+        }
+        if (isPublic !== undefined && typeof isPublic !== 'boolean') {
+            return res.status(400).json({ success: false, message: 'Playlist privacy must be public or private' });
+        }
+        const playlist = await Playlist.create({
+            userId: req.user?.id,
+            name: name.trim(),
+            description,
+            isPublic,
+            coverColor,
+        });
         res.status(201).json({ success: true, message: 'Playlist created', data: playlist });
     } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });
@@ -45,8 +62,18 @@ export const updatePlaylist = async (req: Request, res: Response) => {
         if (!playlist) return res.status(404).json({ success: false, message: 'Playlist not found' });
         if (playlist.userId.toString() !== req.user?.id) return res.status(403).json({ success: false, message: 'Forbidden' });
 
-        const { name, description, isPublic } = req.body;
-        const updated = await Playlist.findByIdAndUpdate(req.params.id, { name, description, isPublic }, { new: true });
+        const { name, description, isPublic, coverColor } = req.body;
+        if (coverColor !== undefined && !isValidCoverColor(coverColor)) {
+            return res.status(400).json({ success: false, message: 'Invalid playlist cover color' });
+        }
+        if (isPublic !== undefined && typeof isPublic !== 'boolean') {
+            return res.status(400).json({ success: false, message: 'Playlist privacy must be public or private' });
+        }
+        const updated = await Playlist.findByIdAndUpdate(
+            req.params.id,
+            { name, description, isPublic, coverColor },
+            { new: true, runValidators: true }
+        );
         res.json({ success: true, message: 'Playlist updated', data: updated });
     } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });

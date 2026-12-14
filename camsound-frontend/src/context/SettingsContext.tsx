@@ -75,7 +75,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const refreshSettings = async () => {
     // Try public endpoint first, then platform alias, then admin (admin-only, used when authenticated)
-    const endpoints = ['/api/settings', '/api/platform/settings', '/api/admin/settings'];
+    const endpoints = ['/api/settings', '/api/platform/settings'];
 
     for (const endpoint of endpoints) {
       try {

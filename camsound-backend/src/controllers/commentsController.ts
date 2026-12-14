@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { Types } from 'mongoose';
 import Artist from '../models/Artist';
 import Comment from '../models/Comment';
 import Song from '../models/Song';
@@ -13,7 +14,9 @@ export const getComments = async (req: Request, res: Response) => {
         // Attach replies to each top-level comment
         const withReplies = await Promise.all(
             comments.map(async (c) => {
-                const replies = await Comment.find({ parentId: c._id }).populate('userId', 'name avatar');
+                const replies = await Comment.find({ parentId: c._id, songId })
+                    .populate('userId', 'name avatar')
+                    .sort({ createdAt: 1 });
                 return { ...c.toObject(), replies };
             })
         );
@@ -27,9 +30,31 @@ export const createComment = async (req: Request, res: Response) => {
     try {
         const { songId } = req.params;
         const { content, parentId } = req.body;
-        if (!content) return res.status(400).json({ success: false, message: 'Content is required' });
+        if (typeof content !== 'string' || !content.trim()) {
+            return res.status(400).json({ success: false, message: 'Content is required' });
+        }
+        if (!Types.ObjectId.isValid(songId) || !(await Song.exists({ _id: songId }))) {
+            return res.status(404).json({ success: false, message: 'Song not found' });
+        }
 
-        const comment = await Comment.create({ userId: req.user?.id, songId, content, parentId: parentId || null });
+        let replyTo: string | null = null;
+        if (parentId !== undefined && parentId !== null && parentId !== '') {
+            if (typeof parentId !== 'string' || !Types.ObjectId.isValid(parentId)) {
+                return res.status(400).json({ success: false, message: 'Replies must reference a top-level comment on this song' });
+            }
+            const parent = await Comment.findOne({ _id: parentId, songId, parentId: null }).select('_id');
+            if (!parent) {
+                return res.status(400).json({ success: false, message: 'Replies must reference a top-level comment on this song' });
+            }
+            replyTo = parentId;
+        }
+
+        const comment = await Comment.create({
+            userId: req.user?.id,
+            songId,
+            content: content.trim(),
+            parentId: replyTo,
+        });
         const populated = await comment.populate('userId', 'name avatar');
         res.status(201).json({ success: true, message: 'Comment posted', data: populated });
     } catch (error: any) {
@@ -53,7 +78,7 @@ export const deleteComment = async (req: Request, res: Response) => {
 
         await Comment.findByIdAndDelete(req.params.commentId);
         // Also delete replies
-        await Comment.deleteMany({ parentId: req.params.commentId });
+        await Comment.deleteMany({ parentId: req.params.commentId, songId: comment.songId });
         res.json({ success: true, message: 'Comment deleted' });
     } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });
@@ -64,6 +89,9 @@ export const pinComment = async (req: Request, res: Response) => {
     try {
         const comment = await Comment.findById(req.params.commentId);
         if (!comment) return res.status(404).json({ success: false, message: 'Comment not found' });
+        if (comment.parentId) {
+            return res.status(400).json({ success: false, message: 'Only top-level comments can be pinned' });
+        }
 
         const song = await Song.findById(comment.songId);
         const artist = song ? await Artist.findById(song.artistId).populate('userId', '_id') : null;
@@ -85,13 +113,27 @@ export const pinComment = async (req: Request, res: Response) => {
 
 export const getRecentComments = async (req: Request, res: Response) => {
     try {
-        const comments = await Comment.find({ parentId: null })
+        const artistId = typeof req.query.artistId === 'string' ? req.query.artistId : undefined;
+        const artistSongs = artistId ? await Song.find({ artistId }).select('_id') : null;
+        const query: any = { parentId: null };
+        if (artistSongs) query.songId = { $in: artistSongs.map((song) => song._id) };
+        const comments = await Comment.find(query)
             .populate('userId', 'name avatar')
             .populate('songId', 'title artistId coverArt')
             .sort({ createdAt: -1 })
-            .limit(20);
+            .limit(artistSongs ? 0 : 20);
+        const commentsOnSongs = comments.filter((comment) => comment.songId);
 
-        res.json({ success: true, data: comments });
+        const withReplies = artistId
+            ? commentsOnSongs
+            : await Promise.all(commentsOnSongs.map(async (comment) => {
+                const replies = await Comment.find({ parentId: comment._id, songId: comment.songId })
+                    .populate('userId', 'name avatar')
+                    .sort({ createdAt: 1 });
+                return { ...comment.toObject(), replies };
+            }));
+
+        res.json({ success: true, data: withReplies });
     } catch (error: any) {
         res.status(500).json({ success: false, message: error.message });
     }

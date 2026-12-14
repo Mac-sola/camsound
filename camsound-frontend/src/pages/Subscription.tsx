@@ -6,6 +6,7 @@ import { subscriptionsService } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 import MoMoPaymentModal from '../components/MoMoPaymentModal';
 import { useLanguage } from '../context/LanguageContext';
+import SubscriptionPlansGrid, { type SubscriptionPlan } from '../components/SubscriptionPlansGrid';
 
 const FAN_NAV = [
   { section: 'Discover' },
@@ -26,46 +27,54 @@ const FAN_NAV = [
   { label: 'Get Premium', icon: 'fa-crown', view: 'subscription' },
 ];
 
-interface Plan {
-  id?: string | number;
-  _id?: string;
-  name: string;
-  price: number;
-  currency: string;
-  period: string;
-  description: string;
-  features: string[];
-  isPopular?: boolean;
-}
-
 const Subscription: React.FC = () => {
   const { user, updateUser } = useAuth();
   const { settings } = usePlatformSettings();
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [plansError, setPlansError] = useState('');
+  const [currentPlanName, setCurrentPlanName] = useState<string | null>(null);
+  const [currentPlanTier, setCurrentPlanTier] = useState<string | null>(user?.subscriptionStatus || 'free');
+  const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(null);
   const [isMoMoModalOpen, setIsMoMoModalOpen] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const fetchPlans = async () => {
+      setPlansLoading(true);
+      setPlansError('');
       try {
         const res = await subscriptionsService.getPlans();
-        if (res.data?.success && res.data.data?.length > 0) {
-          const apiPlans = res.data.data.map((p: any) => ({
-            ...p,
-            features: Array.isArray(p.features) ? p.features : typeof p.features === 'string' ? p.features.split('\n') : [],
-          }));
-          setPlans(apiPlans);
+        if (!res.data?.success) throw new Error(res.data?.message || 'Unable to load subscription plans.');
+        if (active) setPlans(Array.isArray(res.data.data) ? res.data.data : []);
+      } catch (error) {
+        if (active) {
+          setPlans([]);
+          setPlansError(error instanceof Error ? error.message : 'Unable to load subscription plans.');
         }
-      } catch {
-        setPlans([]);
+      } finally {
+        if (active) setPlansLoading(false);
       }
     };
-    fetchPlans();
-  }, []);
+    const fetchCurrentPlan = async () => {
+      try {
+        const res = await subscriptionsService.getMyActive();
+        if (active && res.data?.success) {
+          setCurrentPlanName(res.data.data?.subscription?.planName || null);
+          setCurrentPlanTier(res.data.data?.tier || user?.subscriptionStatus || 'free');
+        }
+      } catch {
+        if (active) setCurrentPlanTier(user?.subscriptionStatus || 'free');
+      }
+    };
+    void fetchPlans();
+    void fetchCurrentPlan();
+    return () => { active = false; };
+  }, [user?.subscriptionStatus]);
 
-  const handleSelectPlan = (plan: Plan) => {
+  const handleSelectPlan = (plan: SubscriptionPlan) => {
     if (plan.price === 0) {
       // Free plan
       return;
@@ -75,8 +84,11 @@ const Subscription: React.FC = () => {
   };
 
   const handleSubscriptionSuccess = (data: { planName?: string }) => {
+    const planName = data.planName || selectedPlan?.name || null;
+    setCurrentPlanName(planName);
+    setCurrentPlanTier(planName?.toLowerCase().includes('vip') || planName?.toLowerCase().includes('annual') ? 'vip' : 'premium');
     if (user) {
-      const isVIP = data.planName?.toLowerCase().includes('vip') || data.planName?.toLowerCase().includes('annual');
+      const isVIP = planName?.toLowerCase().includes('vip') || planName?.toLowerCase().includes('annual');
       updateUser({
         ...user,
         subscriptionStatus: isVIP ? 'vip' : 'premium',
@@ -143,104 +155,15 @@ const Subscription: React.FC = () => {
           </div>
         </div>
 
-        {/* Pricing Cards Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 24, marginBottom: 40 }}>
-          {plans.map((plan, idx) => (
-            <div
-              key={plan.name || idx}
-              className="glass-card"
-              style={{
-                borderRadius: 16,
-                padding: 28,
-                position: 'relative',
-                display: 'flex',
-                flexDirection: 'column',
-                border: plan.isPopular ? '2px solid var(--accent-color)' : '1px solid var(--border-color)',
-                boxShadow: plan.isPopular ? '0 0 25px rgba(250,204,21,0.2)' : 'var(--shadow-small)',
-                background: plan.isPopular ? 'rgba(15,61,46,0.3)' : 'var(--bg-secondary)',
-              }}
-            >
-              {plan.isPopular && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: -12,
-                    right: 24,
-                    background: 'var(--accent-color)',
-                    color: '#000',
-                    fontSize: '0.75rem',
-                    fontWeight: 800,
-                    textTransform: 'uppercase',
-                    letterSpacing: 1,
-                    padding: '4px 12px',
-                    borderRadius: 999,
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
-                  }}
-                >
-                  ⭐ {t('sub.most_popular')}
-                </div>
-              )}
-
-              <h3 style={{ fontSize: '1.4rem', margin: '0 0 8px', color: '#fff' }}>{plan.name}</h3>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', minHeight: 40, marginBottom: 16 }}>
-                {plan.description}
-              </p>
-
-              <div style={{ margin: '12px 0 24px', display: 'flex', alignItems: 'baseline', gap: 4 }}>
-                <span style={{ fontSize: '2.4rem', fontWeight: 800, color: 'var(--accent-color)' }}>
-                  {plan.price.toLocaleString()}
-                </span>
-                <span style={{ fontSize: '1rem', fontWeight: 600, color: '#fff' }}>
-                  {plan.currency}
-                </span>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{plan.period}</span>
-              </div>
-
-              <div style={{ flex: 1, marginBottom: 24 }}>
-                <div style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: 1, color: 'var(--text-muted)', fontWeight: 700, marginBottom: 12 }}>
-                  {t('sub.included_features')}
-                </div>
-                <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {plan.features.map((feat, fIdx) => (
-                    <li key={fIdx} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.9rem', color: 'var(--text-light)' }}>
-                      <i className="fas fa-check-circle" style={{ color: plan.isPopular ? 'var(--accent-color)' : '#4ade80', fontSize: '0.95rem' }} />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleSelectPlan(plan)}
-                disabled={plan.price === 0 && (!user?.subscriptionStatus || user?.subscriptionStatus === 'free')}
-                style={{
-                  width: '100%',
-                  padding: '12px 20px',
-                  borderRadius: 10,
-                  fontSize: '0.95rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  border: 'none',
-                  background: plan.isPopular
-                    ? '#FACC15'
-                    : plan.price === 0
-                    ? 'rgba(255,255,255,0.08)'
-                    : 'var(--primary-color)',
-                  color: plan.isPopular ? '#000' : '#fff',
-                  transition: 'all 0.2s ease',
-                  boxShadow: plan.isPopular ? '0 4px 14px rgba(250,204,21,0.3)' : 'none',
-                }}
-              >
-                {plan.price === 0
-                  ? user?.subscriptionStatus === 'free' || !user?.subscriptionStatus
-                    ? t('sub.current_plan')
-                    : t('sub.downgrade_free')
-                  : `${t('sub.upgrade_momo')} ${plan.price.toLocaleString()} ${plan.currency}`}
-              </button>
-            </div>
-          ))}
-        </div>
+        <SubscriptionPlansGrid
+          plans={plans}
+          currentPlanName={currentPlanName}
+          currentPlanTier={currentPlanTier}
+          loading={plansLoading}
+          error={plansError}
+          onSelect={handleSelectPlan}
+          className="subscription-page-plans"
+        />
 
         {/* FAQ Section */}
         <div className="section-card" style={{ padding: 28, borderRadius: 16 }}>

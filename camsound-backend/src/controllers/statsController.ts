@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import Song from '../models/Song';
 import Artist from '../models/Artist';
+import Follow from '../models/Follow';
 import User from '../models/User';
 import Payment from '../models/Payment';
 import ListeningHistory from '../models/ListeningHistory';
@@ -67,6 +68,12 @@ export const getArtistStats = async (req: Request, res: Response) => {
         const artist = await Artist.findOne({ userId: req.user?.id });
         if (!artist) return res.status(404).json({ success: false, message: 'Artist profile not found' });
 
+        const requestedDays = Number(req.query.days);
+        const periodDays = [7, 30, 90].includes(requestedDays) ? requestedDays : 30;
+        const periodStart = new Date();
+        periodStart.setUTCHours(0, 0, 0, 0);
+        periodStart.setUTCDate(periodStart.getUTCDate() - (periodDays - 1));
+
         const songs = await Song.find({ artistId: artist._id });
         const totalPlays = songs.reduce((s, song) => s + song.plays, 0);
         const totalLikes = songs.reduce((s, song) => s + song.likes, 0);
@@ -75,24 +82,57 @@ export const getArtistStats = async (req: Request, res: Response) => {
         // Top 5 songs by plays
         const topSongs = await Song.find({ artistId: artist._id }).sort({ plays: -1 }).limit(5).select('title plays likes downloads coverArt filePath duration genre artistId status moderationStatus');
 
-        // Play trend (last 30 days via ListeningHistory)
-        const thirtyDaysAgo = new Date();
-        thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
         const songIds = songs.map(s => s._id);
         const playTrend = await ListeningHistory.aggregate([
-            { $match: { songId: { $in: songIds }, playedAt: { $gte: thirtyDaysAgo } } },
+            { $match: { songId: { $in: songIds }, playedAt: { $gte: periodStart } } },
             { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$playedAt' } }, count: { $sum: 1 } } },
             { $sort: { '_id': 1 } },
+        ]);
+
+        const periodMatch = { songId: { $in: songIds }, playedAt: { $gte: periodStart } };
+        const periodTopSongs = await ListeningHistory.aggregate([
+            { $match: periodMatch },
+            { $group: { _id: '$songId', plays: { $sum: 1 } } },
+            { $sort: { plays: -1 } },
+            { $limit: 5 },
+            { $lookup: { from: Song.collection.name, localField: '_id', foreignField: '_id', as: 'song' } },
+            { $unwind: '$song' },
+            { $project: { _id: '$song._id', title: '$song.title', genre: '$song.genre', plays: 1 } },
+        ]);
+
+        const followerMatch = [
+            { $match: { artistId: artist._id } },
+            { $lookup: { from: User.collection.name, localField: 'userId', foreignField: '_id', as: 'user' } },
+            { $unwind: '$user' },
+            { $match: { 'user.type': 'fan' } },
+        ];
+        const topSupporters = await Follow.aggregate([
+            ...followerMatch,
+            { $sort: { createdAt: -1 } },
+            { $limit: 5 },
+            { $project: { _id: 0, userId: '$user._id', name: '$user.name', avatar: '$user.avatar', followedAt: '$createdAt' } },
+        ]);
+        const audienceByCountry = await Follow.aggregate([
+            ...followerMatch,
+            { $match: { 'user.country': { $type: 'string', $ne: '' } } },
+            { $group: { _id: '$user.country', followers: { $sum: 1 } } },
+            { $sort: { followers: -1 } },
+            { $limit: 8 },
+            { $project: { _id: 0, country: '$_id', followers: 1 } },
         ]);
 
         res.json({
             success: true,
             data: {
+                periodDays,
                 totalSongs: songs.length,
                 totalPlays, totalLikes, totalDownloads,
                 followers: artist.followers,
                 topSongs,
                 playTrend,
+                periodTopSongs,
+                topSupporters,
+                audienceByCountry,
             },
         });
     } catch (error: any) {

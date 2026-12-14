@@ -30,7 +30,7 @@ api.interceptors.request.use(
 let isRedirecting = false;
 
 // Public routes where a 401 should NOT redirect to login
-const PUBLIC_PATHS = ['/', '/browse', '/login', '/signup', '/artists', '/terms', '/privacy', '/cookies'];
+const PUBLIC_PATHS = ['/', '/browse', '/login', '/signup', '/artists', '/songs', '/terms', '/privacy', '/cookies'];
 const isPublicPage = () => PUBLIC_PATHS.some(p => window.location.pathname === p || window.location.pathname.startsWith(p + '/'));
 
 api.interceptors.response.use(
@@ -154,7 +154,7 @@ export const notificationsService = {
 // --- Stats ---
 export const statsService = {
   getGlobalStats: () => api.get('/api/stats/global'),
-  getArtistStats: () => api.get('/api/stats/artist'),
+  getArtistStats: (days = 30) => api.get('/api/stats/artist', { params: { days } }),
   getFanStats: () => api.get('/api/stats/fan-totals'),
 };
 
@@ -263,7 +263,7 @@ export const commentsService = {
   deleteComment: (songId: string, commentId: string) => api.delete(`/api/songs/${songId}/comments/${commentId}`),
   pinComment: (songId: string, commentId: string, pin: boolean) => api.put(`/api/songs/${songId}/comments/${commentId}/pin`, { pin }),
   likeComment: (songId: string, commentId: string) => api.post(`/api/songs/${songId}/comments/${commentId}/like`),
-  getRecentActivity: () => api.get('/api/community/comments'),
+  getRecentActivity: (artistId?: string) => api.get('/api/community/comments', { params: artistId ? { artistId } : undefined }),
   getTrendingTopics: () => api.get('/api/comments/trending'),
 };
 

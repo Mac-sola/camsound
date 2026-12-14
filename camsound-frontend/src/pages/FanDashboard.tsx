@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import FanHome from '../components/FanHome';
 import FanBrowse from '../components/FanBrowse';
@@ -41,17 +41,26 @@ const FAN_NAV_DEF: FanNavItemDef[] = [
 
 const FanDashboard: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { t } = useLanguage();
   const [activeView, setActiveView] = useState('home');
   const [searchQuery, setSearchQuery] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
   const [totalFavorites, setTotalFavorites] = useState(0);
+  const requestedView = searchParams.get('view');
 
   // Resolve nav items with translated labels
   const FAN_NAV = FAN_NAV_DEF.map(item => {
     if ('section' in item) return { section: t(item.section) };
     return { ...item, label: t(item.labelKey) };
   });
+
+  useEffect(() => {
+    const validViews = FAN_NAV_DEF.flatMap(item => 'view' in item ? [item.view] : []);
+    if (requestedView && validViews.includes(requestedView)) {
+      setActiveView(requestedView);
+    }
+  }, [requestedView]);
 
   const fetchFavoritesCount = () => {
     favoritesService.getFavorites().then(response => {

@@ -9,6 +9,8 @@ export interface PlaylistItem {
   songs?: any[];
   duration?: string;
   coverUrl?: string;
+  coverColor?: string;
+  isPublic?: boolean;
   isUserPlaylist?: boolean;
 }
 
@@ -32,7 +34,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
       role="button"
       tabIndex={0}
     >
-      <div className="playlist-cover">
+      <div className="playlist-cover" style={{ background: playlist.coverColor }}>
         {playlist.coverUrl ? (
           <img src={playlist.coverUrl} alt={playlist.name} loading="lazy" />
         ) : (

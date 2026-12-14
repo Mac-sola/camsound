@@ -1,0 +1,179 @@
+.recommendations-panel {
+  margin: 24px 0;
+  padding: 22px;
+  border: 1px solid rgba(250, 204, 21, 0.2);
+  border-radius: 16px;
+  background: linear-gradient(145deg, #121b2c 0%, #0d1421 100%);
+  color: #f8fafc;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.18);
+}
+
+.recommendations-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.recommendations-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 7px;
+  color: #facc15;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.recommendations-panel-header h2 {
+  margin: 0;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.recommendations-panel-header p {
+  margin: 5px 0 0;
+  color: #9da9ba;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.recommendations-loading {
+  flex: 0 0 auto;
+  color: #aab4c3;
+  font-size: 0.78rem;
+}
+
+.recommendations-error {
+  margin: 0 0 14px;
+  color: #fca5a5;
+  font-size: 0.82rem;
+}
+
+.recommendations-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
+}
+
+.recommendation-highlight {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.recommendation-highlight.latest {
+  border-color: rgba(96, 165, 250, 0.28);
+  background: rgba(37, 99, 235, 0.1);
+}
+
+.recommendation-highlight.popular {
+  border-color: rgba(34, 197, 94, 0.24);
+  background: rgba(22, 101, 52, 0.13);
+}
+
+.recommendation-highlight.artist {
+  border-color: rgba(250, 204, 21, 0.25);
+  background: rgba(161, 98, 7, 0.12);
+}
+
+.recommendation-highlight.admin {
+  border-color: rgba(248, 113, 113, 0.24);
+  background: rgba(127, 29, 29, 0.12);
+}
+
+.recommendation-icon {
+  display: grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #facc15;
+}
+
+.recommendation-highlight h3 {
+  margin: 1px 0 7px;
+  color: #d3dae5;
+  font-size: 0.73rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.recommendation-highlight p {
+  margin: 0;
+  color: #e7ebf2;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.recommendation-highlight .recommendation-song-title {
+  color: #fff;
+  font-weight: 750;
+}
+
+.recommendation-highlight .recommendation-detail {
+  margin-top: 3px;
+  color: #aab4c3;
+  font-size: 0.76rem;
+}
+
+.recommendations-list {
+  margin-top: 22px;
+}
+
+.recommendations-list h3 {
+  margin: 0 0 11px;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 750;
+}
+
+.recommendations-list ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recommendations-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #d8dee8;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.recommendations-list li > i {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  color: #10b981;
+}
+
+.recommendations-list li.recommendation-alert,
+.recommendations-list li.recommendation-alert > i {
+  color: #fbbf24;
+}
+
+@media (max-width: 560px) {
+  .recommendations-panel {
+    padding: 18px 15px;
+  }
+
+  .recommendations-panel-header {
+    flex-direction: column;
+  }
+}

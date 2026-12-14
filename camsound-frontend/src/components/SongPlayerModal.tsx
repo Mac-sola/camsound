@@ -27,6 +27,8 @@ const SongPlayerModal: React.FC = () => {
     resetPreviewModal,
     togglePlay,
     seek,
+    skipForward,
+    skipBackward,
     nextSong,
     previousSong,
     isPlayerOpen,
@@ -105,7 +107,7 @@ const SongPlayerModal: React.FC = () => {
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
-    } catch (err) {
+    } catch {
       const link = document.createElement('a');
       link.href = fileUrl;
       link.download = `${currentSong.title || 'track'}.mp3`;
@@ -167,6 +169,17 @@ const SongPlayerModal: React.FC = () => {
         <div className="now-playing-controls">
           <button
             type="button"
+            className="np-btn-control np-btn-skip"
+            onClick={skipBackward}
+            title={t('player.skip_back_15', 'Rewind 15 seconds')}
+            aria-label={t('player.skip_back_15', 'Rewind 15 seconds')}
+          >
+            <i className="fas fa-rotate-left" aria-hidden="true" />
+            <span>15</span>
+          </button>
+
+          <button
+            type="button"
             className="np-btn-control np-btn-prev"
             onClick={previousSong}
             title={t('player.prev_track', 'Previous track')}
@@ -193,6 +206,17 @@ const SongPlayerModal: React.FC = () => {
             aria-label={t('player.next_track', 'Next track')}
           >
             <i className="fas fa-step-forward" />
+          </button>
+
+          <button
+            type="button"
+            className="np-btn-control np-btn-skip"
+            onClick={skipForward}
+            title={t('player.skip_forward_15', 'Forward 15 seconds')}
+            aria-label={t('player.skip_forward_15', 'Forward 15 seconds')}
+          >
+            <i className="fas fa-rotate-right" aria-hidden="true" />
+            <span>15</span>
           </button>
         </div>
 

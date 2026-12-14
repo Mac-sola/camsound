@@ -1,24 +1,44 @@
 import React, { useState, useEffect } from 'react';
-import { commentsService, favoritesService, songsService } from '../services/api';
+import { Link } from 'react-router-dom';
+import { commentsService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+
+interface CommentUser {
+  _id?: string;
+  name?: string;
+  avatar?: string;
+}
+
+interface Reply {
+  _id: string;
+  content: string;
+  userId?: CommentUser;
+  createdAt?: string;
+}
 
 interface Post {
   _id: string;
   content: string;
-  userId?: { name?: string; avatar?: string };
+  userId?: CommentUser;
   createdAt?: string;
   songId?: { _id?: string; title?: string };
+  likes?: string[];
+  replies?: Reply[];
 }
 
-interface Song {
-  _id: string;
-  title: string;
-  artistId?: { name?: string };
+function isSongPost(value: unknown): value is Post {
+  if (typeof value !== 'object' || value === null || !('_id' in value) || typeof value._id !== 'string' ||
+      !('content' in value) || typeof value.content !== 'string' || !('songId' in value)) {
+    return false;
+  }
+  const song = value.songId;
+  return typeof song === 'object' && song !== null && '_id' in song && typeof song._id === 'string';
 }
 
-const TABS = ['All', 'Discussions', 'Spotlight'] as const;
-type Tab = typeof TABS[number];
+function songPostsFrom(data: unknown): Post[] {
+  return Array.isArray(data) ? data.filter(isSongPost) : [];
+}
 
 const TRENDING_TOPICS = [
   { label: 'New Makossa Drop', count: 134 },
@@ -33,17 +53,14 @@ const QUICK_REACTIONS = ['🔥', '❤️', '🎵', '👏'];
 const FanCommunity: React.FC = () => {
   const { user } = useAuth();
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<Tab>('All');
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(false);
-  const [postContent, setPostContent] = useState('');
-  const [selectedSongId, setSelectedSongId] = useState('');
-  const [songs, setSongs] = useState<Song[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitMsg, setSubmitMsg] = useState('');
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyContent, setReplyContent] = useState('');
-  const [likedSongIds, setLikedSongIds] = useState<Set<string>>(new Set());
+  const [replySubmitting, setReplySubmitting] = useState(false);
+  const [likingPostIds, setLikingPostIds] = useState<Set<string>>(new Set());
+  const [likedPosts, setLikedPosts] = useState<Record<string, boolean>>({});
+  const [postLikeCounts, setPostLikeCounts] = useState<Record<string, number>>({});
   const [postReactions, setPostReactions] = useState<Record<string, Record<string, number>>>({});
   const [myReactions, setMyReactions] = useState<Record<string, string>>({});
 
@@ -53,7 +70,7 @@ const FanCommunity: React.FC = () => {
       setLoading(true);
       try {
         const res = await commentsService.getRecentActivity();
-        setPosts(res.data?.data ?? res.data ?? []);
+        setPosts(songPostsFrom(res.data?.data ?? res.data));
       } catch {
         setPosts([]);
       } finally {
@@ -62,39 +79,6 @@ const FanCommunity: React.FC = () => {
     };
     load();
   }, []);
-
-  // Load songs for composer dropdown
-  useEffect(() => {
-    songsService.getSongs({ limit: 30 }).then(res => {
-      setSongs(res.data?.data ?? res.data ?? []);
-    }).catch(() => {});
-  }, []);
-
-  const handlePost = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!postContent.trim()) return;
-    if (!selectedSongId) {
-      toast.warning('Please select a song to attach your discussion to');
-      setSubmitMsg('Select a song to link your post to a track.');
-      setTimeout(() => setSubmitMsg(''), 3000);
-      return;
-    }
-    setSubmitting(true);
-    setSubmitMsg('');
-    try {
-      await commentsService.postComment(selectedSongId, postContent.trim());
-      setPostContent('');
-      setSelectedSongId('');
-      toast.success('Your thought has been shared with the community!');
-      const res = await commentsService.getRecentActivity();
-      setPosts(res.data?.data ?? res.data ?? []);
-    } catch {
-      toast.error('Unable to share post. Please try again.');
-    } finally {
-      setSubmitting(false);
-      setTimeout(() => setSubmitMsg(''), 3000);
-    }
-  };
 
   const formatTime = (iso?: string) => {
     if (!iso) return '';
@@ -110,37 +94,40 @@ const FanCommunity: React.FC = () => {
   const handleLike = async (post: Post) => {
     const songId = getSongId(post);
     if (!songId) return;
-    const isLiked = likedSongIds.has(songId);
+    setLikingPostIds(current => new Set(current).add(post._id));
     try {
-      if (isLiked) {
-        await favoritesService.unlikeSong(songId);
-        toast.info('Removed track from favorites');
-      } else {
-        await favoritesService.likeSong(songId);
-        toast.music('Track saved to your favorites!');
-      }
-      setLikedSongIds(current => {
+      const response = await commentsService.likeComment(songId, post._id);
+      setLikedPosts(current => ({ ...current, [post._id]: Boolean(response.data?.liked) }));
+      setPostLikeCounts(current => ({
+        ...current,
+        [post._id]: response.data?.likesCount ?? post.likes?.length ?? 0,
+      }));
+    } catch {
+      toast.error('Unable to update comment like');
+    } finally {
+      setLikingPostIds(current => {
         const next = new Set(current);
-        if (isLiked) next.delete(songId); else next.add(songId);
+        next.delete(post._id);
         return next;
       });
-    } catch {
-      toast.error('Unable to update favorite');
     }
   };
 
   const handleReply = async (post: Post) => {
     const songId = getSongId(post);
     if (!songId || !replyContent.trim()) return;
+    setReplySubmitting(true);
     try {
       await commentsService.postComment(songId, replyContent.trim(), post._id);
       setReplyContent('');
       setReplyingTo(null);
       toast.success('Reply submitted to conversation!');
       const res = await commentsService.getRecentActivity();
-      setPosts(res.data?.data ?? res.data ?? []);
+      setPosts(songPostsFrom(res.data?.data ?? res.data));
     } catch {
       toast.error('Unable to post reply. Please try again.');
+    } finally {
+      setReplySubmitting(false);
     }
   };
 
@@ -193,79 +180,17 @@ const FanCommunity: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 24, alignItems: 'start' }}>
         {/* Main Feed */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {/* Composer */}
-          <div className="stat-card-premium" style={{ padding: 24, flexDirection: 'column', alignItems: 'stretch' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-              <div className="hero-avatar-ring" style={{ padding: 2 }}>
-                <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--accent-color)', color: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
-                  {user?.name?.charAt(0) ?? 'U'}
-                </div>
-              </div>
-              <span style={{ fontWeight: 600, color: '#fff', fontSize: '0.92rem' }}>Share a thought with the community</span>
-            </div>
-            <form onSubmit={handlePost} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <select
-                value={selectedSongId}
-                onChange={e => setSelectedSongId(e.target.value)}
-                style={{ width: '100%', padding: '10px 14px', background: 'rgba(18, 26, 22, 0.95)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10, color: '#fff', outline: 'none', fontSize: '0.88rem' }}
-              >
-                <option value="">— Select a song to discuss —</option>
-                {songs.map(s => (
-                  <option key={s._id} value={s._id}>
-                    {s.title}{s.artistId?.name ? ` — ${s.artistId.name}` : ''}
-                  </option>
-                ))}
-              </select>
-
-              <textarea
-                rows={3}
-                placeholder="What's on your mind? Share a recommendation or review..."
-                value={postContent}
-                onChange={e => setPostContent(e.target.value)}
-                required
-                style={{ width: '100%', padding: '12px 14px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: '#fff', outline: 'none', resize: 'vertical' }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                {submitMsg && <span style={{ fontSize: '0.85rem', color: submitMsg.includes('✅') ? '#10b981' : '#ef4444', fontWeight: 600 }}>{submitMsg}</span>}
-                <button
-                  type="submit"
-                  disabled={submitting || !postContent.trim()}
-                  style={{
-                    marginLeft: 'auto', padding: '8px 20px', background: 'var(--accent-color)', color: '#000',
-                    border: 'none', borderRadius: 20, fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer',
-                    opacity: submitting || !postContent.trim() ? 0.5 : 1
-                  }}
-                >
-                  {submitting
-                    ? <><i className="fas fa-spinner fa-spin" /> Posting...</>
-                    : <><i className="fas fa-paper-plane" /> Post</>}
-                </button>
-              </div>
-            </form>
-          </div>
-
-          {/* Activity Tabs */}
-          <div style={{ display: 'flex', gap: 10 }}>
-            {TABS.map(tab => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                style={{
-                  padding: '8px 18px', borderRadius: 20, fontWeight: 600, fontSize: '0.85rem', border: 'none', cursor: 'pointer',
-                  background: activeTab === tab ? 'var(--accent-color)' : 'rgba(255,255,255,0.06)',
-                  color: activeTab === tab ? '#000' : '#fff'
-                }}
-              >
-                {tab}
-              </button>
-            ))}
+          <div className="fan-community-guidance">
+            <i className="fas fa-music" aria-hidden="true" />
+            <span>Comments belong to a song. Open a track to start a conversation.</span>
+            <Link to="/browse">Browse music</Link>
           </div>
 
           {/* Posts Feed */}
           {loading ? (
             <div className="fan-loading"><i className="fas fa-spinner fa-spin" /><span>Loading activity...</span></div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <section className="fan-community-feed" aria-label="Song discussion feed">
               {posts.map(post => (
                 <div key={post._id} className="stat-card-premium" style={{ padding: 20, flexDirection: 'column', alignItems: 'stretch' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
@@ -279,23 +204,36 @@ const FanCommunity: React.FC = () => {
                       )}
                     </div>
                   </div>
+                  {getSongId(post) && (
+                    <Link className="fan-community-song-link" to={`/songs/${getSongId(post)}`}>
+                      <i className="fas fa-music" aria-hidden="true" />
+                      <span>On track: <strong>{post.songId?.title || 'this song'}</strong></span>
+                    </Link>
+                  )}
                   <div style={{ fontSize: '0.92rem', color: 'rgba(255,255,255,0.85)', lineHeight: 1.5, marginBottom: 12 }}>{post.content}</div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 10, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                       <button
                         onClick={() => handleLike(post)}
-                        disabled={!getSongId(post)}
+                        disabled={!getSongId(post) || !user || likingPostIds.has(post._id)}
+                        aria-pressed={likedPosts[post._id] ?? Boolean(user?._id && post.likes?.includes(user._id))}
+                        aria-label={`Like comment by ${post.userId?.name ?? 'Anonymous Fan'}`}
                         style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.7)', cursor: 'pointer', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 6 }}
                       >
-                        <i className="far fa-heart" style={{ color: getSongId(post) && likedSongIds.has(getSongId(post)!) ? '#ef4444' : 'inherit' }} />
-                        {getSongId(post) && likedSongIds.has(getSongId(post)!) ? 'Liked' : 'Like'}
+                        <i className={likedPosts[post._id] ?? Boolean(user?._id && post.likes?.includes(user._id)) ? 'fas fa-heart' : 'far fa-heart'} style={{ color: likedPosts[post._id] ?? Boolean(user?._id && post.likes?.includes(user._id)) ? '#ef4444' : 'inherit' }} />
+                        {(postLikeCounts[post._id] ?? post.likes?.length ?? 0) > 0
+                          ? `Like ${postLikeCounts[post._id] ?? post.likes?.length}`
+                          : 'Like'}
                       </button>
                       <button
-                        onClick={() => setReplyingTo(replyingTo === post._id ? null : post._id)}
-                        disabled={!getSongId(post)}
+                        onClick={() => {
+                          setReplyingTo(replyingTo === post._id ? null : post._id);
+                          setReplyContent('');
+                        }}
+                        disabled={!getSongId(post) || !user}
                         style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.7)', cursor: 'pointer', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 6 }}
                       >
-                        <i className="far fa-comment" /> Reply
+                        <i className="far fa-comment" /> Reply{(post.replies?.length ?? 0) > 0 ? ` ${post.replies?.length}` : ''}
                       </button>
 
                       {/* Quick Emoji Reactions */}
@@ -332,10 +270,29 @@ const FanCommunity: React.FC = () => {
                       <i className="fas fa-share-nodes" /> Share
                     </button>
                   </div>
+                  {(post.replies ?? []).length > 0 && (
+                    <div className="fan-community-replies" role="group" aria-label={`Replies to ${post.userId?.name ?? 'this comment'}`}>
+                      {post.replies?.map(reply => (
+                        <div key={reply._id} className="fan-community-reply">
+                          <div className="fan-community-reply-header">
+                            <span className="fan-community-reply-avatar">
+                              {reply.userId?.name?.charAt(0) ?? 'U'}
+                            </span>
+                            <strong>{reply.userId?.name ?? 'Anonymous Fan'}</strong>
+                            {reply.createdAt && <time>{formatTime(reply.createdAt)}</time>}
+                          </div>
+                          <div className="fan-community-reply-context">
+                            Replying to {post.userId?.name ?? 'the original comment'}
+                          </div>
+                          <p>{reply.content}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {replyingTo === post._id && (
                     <form
                       onSubmit={event => { event.preventDefault(); void handleReply(post); }}
-                      style={{ display: 'flex', gap: 8, marginTop: 10 }}
+                      className="fan-community-reply-form"
                     >
                       <input
                         value={replyContent}
@@ -343,9 +300,11 @@ const FanCommunity: React.FC = () => {
                         placeholder="Write a reply..."
                         aria-label="Reply content"
                         required
-                        style={{ flex: 1, padding: '8px 12px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: '#fff', outline: 'none', fontSize: '0.85rem' }}
+                        style={{ flex: 1, padding: '8px 12px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: '#fff', fontSize: '0.85rem' }}
                       />
-                      <button type="submit" disabled={!replyContent.trim()} style={{ padding: '8px 16px', background: 'var(--accent-color)', color: '#000', border: 'none', borderRadius: 8, fontWeight: 700, cursor: 'pointer' }}>Send</button>
+                      <button type="submit" disabled={!replyContent.trim() || replySubmitting} style={{ padding: '8px 16px', background: 'var(--accent-color)', color: '#000', border: 'none', borderRadius: 8, fontWeight: 700, cursor: 'pointer' }}>
+                        {replySubmitting ? 'Sending...' : 'Send reply'}
+                      </button>
                     </form>
                   )}
                 </div>
@@ -353,11 +312,12 @@ const FanCommunity: React.FC = () => {
               {posts.length === 0 && (
                 <div className="fan-empty-state" style={{ background: 'rgba(18, 26, 22, 0.6)', borderRadius: 20, border: '1px solid rgba(255,255,255,0.06)' }}>
                   <i className="fas fa-comments" style={{ color: 'var(--accent-color)', opacity: 0.4 }} />
-                  <h4 style={{ color: '#fff' }}>No posts yet</h4>
-                  <p>Be the first to share something with the community!</p>
+                  <h4 style={{ color: '#fff' }}>No song discussions yet</h4>
+                  <p>Open a song to leave the first comment and start a discussion.</p>
+                  <Link to="/browse">Browse music</Link>
                 </div>
               )}
-            </div>
+            </section>
           )}
         </div>
 

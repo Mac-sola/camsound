@@ -1,4 +1,5 @@
 import React from 'react';
+import ArtistSocialLinks from './ArtistSocialLinks';
 
 export interface ArtistItem {
   _id: string;
@@ -26,13 +27,6 @@ export const ArtistCard: React.FC<ArtistCardProps> = ({
   onFollowToggle,
   onArtistClick,
 }) => {
-  const hasSocial = !!(
-    artist.instagramUrl ||
-    artist.twitterUrl ||
-    artist.facebookUrl ||
-    artist.youtubeUrl
-  );
-
   return (
     <div
       className="artist-card"
@@ -64,74 +58,7 @@ export const ArtistCard: React.FC<ArtistCardProps> = ({
         </button>
       )}
 
-      {hasSocial && (
-        <div className="artist-social-links">
-          {artist.instagramUrl && (
-            <a
-              href={
-                artist.instagramUrl.startsWith('http')
-                  ? artist.instagramUrl
-                  : `https://instagram.com/${artist.instagramUrl.replace('@', '')}`
-              }
-              target="_blank"
-              rel="noreferrer"
-              className="social-icon instagram"
-              onClick={(e) => e.stopPropagation()}
-              title="Instagram"
-            >
-              <i className="fab fa-instagram" />
-            </a>
-          )}
-          {artist.twitterUrl && (
-            <a
-              href={
-                artist.twitterUrl.startsWith('http')
-                  ? artist.twitterUrl
-                  : `https://twitter.com/${artist.twitterUrl.replace('@', '')}`
-              }
-              target="_blank"
-              rel="noreferrer"
-              className="social-icon twitter"
-              onClick={(e) => e.stopPropagation()}
-              title="Twitter / X"
-            >
-              <i className="fab fa-twitter" />
-            </a>
-          )}
-          {artist.facebookUrl && (
-            <a
-              href={
-                artist.facebookUrl.startsWith('http')
-                  ? artist.facebookUrl
-                  : `https://facebook.com/${artist.facebookUrl}`
-              }
-              target="_blank"
-              rel="noreferrer"
-              className="social-icon facebook"
-              onClick={(e) => e.stopPropagation()}
-              title="Facebook"
-            >
-              <i className="fab fa-facebook" />
-            </a>
-          )}
-          {artist.youtubeUrl && (
-            <a
-              href={
-                artist.youtubeUrl.startsWith('http')
-                  ? artist.youtubeUrl
-                  : `https://youtube.com/${artist.youtubeUrl}`
-              }
-              target="_blank"
-              rel="noreferrer"
-              className="social-icon youtube"
-              onClick={(e) => e.stopPropagation()}
-              title="YouTube"
-            >
-              <i className="fab fa-youtube" />
-            </a>
-          )}
-        </div>
-      )}
+      <ArtistSocialLinks artist={artist} />
     </div>
   );
 };

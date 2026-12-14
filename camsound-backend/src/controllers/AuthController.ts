@@ -138,9 +138,9 @@ export class AuthController {
     updateProfile = async (req: Request, res: Response): Promise<void> => {
         try {
             const userId = req.user?.id;
-            const { name, phone, bio, country } = req.body;
+            const { name, phone, bio, country, avatar } = req.body;
 
-            const updatedUser = await this.authService.updateProfile(userId, { name, phone, bio, country });
+            const updatedUser = await this.authService.updateProfile(userId, { name, phone, bio, country, avatar });
 
             res.status(200).json({
                 success: true,

@@ -9,10 +9,18 @@ import Plan from '../models/Plan';
 
 const router = Router();
 
+const getCookie = (req: Request, name: string): string | undefined => {
+    const cookieHeader = req.headers.cookie;
+    if (!cookieHeader) return undefined;
+    const pair = cookieHeader.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
+    if (!pair) return undefined;
+    try { return decodeURIComponent(pair.slice(name.length + 1)); } catch { return pair.slice(name.length + 1); }
+};
+
 // Optional token extraction helper
 const extractUser = async (req: Request) => {
     try {
-        const token = req.headers.authorization?.split(' ')[1] || req.cookies?.token;
+        const token = req.headers.authorization?.split(' ')[1] || getCookie(req, 'token');
         if (!token) return null;
         const decoded: any = jwt.verify(token, process.env.JWT_SECRET || 'fallback_secret');
         return await User.findById(decoded.id);

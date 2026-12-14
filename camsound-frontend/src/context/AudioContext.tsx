@@ -5,6 +5,7 @@ import { useAuth } from './AuthContext';
 export interface Song {
   _id: string;
   title: string;
+  artist?: string;
   filePath?: string;
   fileUrl?: string;
   coverArt?: string;
@@ -25,7 +26,13 @@ interface AudioContextType {
   isPreviewMode: boolean;
   previewEnded: boolean;
   resetPreviewModal: () => void;
+  songQueue: Song[];
   playSong: (song: Song, queue?: Song[]) => void;
+  playSongInline: (song: Song, queue?: Song[]) => void;
+  selectSong: (song: Song, queue?: Song[]) => void;
+  playQueuedSong: (songId: string) => void;
+  removeSongFromQueue: (songId: string) => void;
+  moveSongInQueue: (songId: string, direction: -1 | 1) => void;
   togglePlay: () => void;
   seek: (percentage: number) => void;
   skipForward: () => void;
@@ -56,10 +63,27 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isPlayerOpen, setIsPlayerOpen] = useState(false);
   const [previewEnded, setPreviewEnded] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const songQueueRef = useRef<Song[]>(songQueue);
+  const nextSongRef = useRef<() => boolean>(() => false);
 
   // Check if current user has premium access
   const isPremiumUser = user?.subscriptionStatus === 'premium' || user?.subscriptionStatus === 'vip' || user?.type === 'artist' || user?.type === 'admin';
+  const currentSongRef = useRef<Song | null>(currentSong);
+  const isPremiumUserRef = useRef(isPremiumUser);
+  currentSongRef.current = currentSong;
+  isPremiumUserRef.current = isPremiumUser;
+  songQueueRef.current = songQueue;
   const isPreviewMode = Boolean(currentSong?.isPremium && !isPremiumUser);
+
+  const commitSongQueue = (queue: Song[]) => {
+    songQueueRef.current = queue;
+    setSongQueue(queue);
+  };
+
+  const queueWithSong = (song: Song, queue?: Song[]) => {
+    const nextQueue = queue?.length ? queue : [song];
+    return nextQueue.some((item) => item._id === song._id) ? nextQueue : [song, ...nextQueue];
+  };
 
   const resetPreviewModal = () => {
     setPreviewEnded(false);
@@ -74,7 +98,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setProgress(time);
 
         // Enforce 30-second preview limit for free users on premium songs
-        if (currentSong?.isPremium && !isPremiumUser && time >= 30) {
+        if (currentSongRef.current?.isPremium && !isPremiumUserRef.current && time >= 30) {
           audioRef.current.pause();
           setIsPlaying(false);
           setPreviewEnded(true);
@@ -87,6 +111,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     const handleEnded = () => {
+      if (nextSongRef.current()) return;
       setIsPlaying(false);
       setProgress(0);
     };
@@ -110,24 +135,26 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       audio.pause();
       audioRef.current = null;
     };
-  }, [currentSong?.isPremium, isPremiumUser]);
+  }, []);
 
   const getAudioSource = (url: string) => {
     return url || '';
   };
 
-  const playSong = async (song: Song, queue?: Song[]) => {
+  const startSongPlayback = async (song: Song, queue: Song[] | undefined, openPlayerModal: boolean) => {
     if (audioRef.current) {
       setAudioError(null);
-      setIsPlayerOpen(true);
-      if (queue?.length) setSongQueue(queue);
-      else if (!songQueue.length) setSongQueue([song]);
+      setIsPlayerOpen(openPlayerModal);
+      commitSongQueue(queueWithSong(song, queue));
       if (currentSong?._id === song._id) {
         togglePlay();
         return;
       }
 
       setCurrentSong(song);
+      setProgress(0);
+      setDuration(0);
+      setPreviewEnded(false);
       const source = getAudioSource(song.filePath || song.fileUrl || '');
       audioRef.current.src = source;
       audioRef.current.volume = isMuted ? 0 : volume;
@@ -145,6 +172,30 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         await songsService.trackPlay(song._id);
       } catch {}
 
+    }
+  };
+
+  const playSong = (song: Song, queue?: Song[]) => startSongPlayback(song, queue, true);
+  const playSongInline = (song: Song, queue?: Song[]) => startSongPlayback(song, queue, false);
+
+  const selectSong = (song: Song, queue?: Song[]) => {
+    if (audioRef.current) {
+      setAudioError(null);
+      setIsPlayerOpen(true);
+      commitSongQueue(queueWithSong(song, queue));
+
+      if (currentSong?._id === song._id) return;
+
+      audioRef.current.pause();
+      setIsPlaying(false);
+      setProgress(0);
+      setDuration(0);
+      setPreviewEnded(false);
+      setCurrentSong(song);
+
+      const source = getAudioSource(song.filePath || song.fileUrl || '');
+      audioRef.current.src = source;
+      audioRef.current.volume = isMuted ? 0 : volume;
     }
   };
 
@@ -167,6 +218,9 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const togglePlayRef = useRef(togglePlay);
+  togglePlayRef.current = togglePlay;
+
   const seek = (percentage: number) => {
     if (audioRef.current && duration) {
       const time = (percentage / 100) * duration;
@@ -187,18 +241,53 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const playNextSong = () => {
+    const playingSong = currentSongRef.current;
+    const queue = songQueueRef.current;
+    if (!playingSong || !queue.length) return false;
+    const currentIndex = queue.findIndex((song) => song._id === playingSong._id);
+    const next = queue[currentIndex + 1];
+    if (!next) return false;
+    void startSongPlayback(next, queue, isPlayerOpen);
+    return true;
+  };
+
+  nextSongRef.current = playNextSong;
+
   const nextSong = () => {
-    if (!currentSong || !songQueue.length) return;
-    const currentIndex = songQueue.findIndex(song => song._id === currentSong._id);
-    const next = songQueue[currentIndex + 1];
-    if (next) playSong(next, songQueue);
+    playNextSong();
   };
 
   const previousSong = () => {
-    if (!currentSong || !songQueue.length) return;
-    const currentIndex = songQueue.findIndex(song => song._id === currentSong._id);
-    const previous = songQueue[currentIndex - 1];
-    if (previous) playSong(previous, songQueue);
+    const playingSong = currentSongRef.current;
+    const queue = songQueueRef.current;
+    if (!playingSong || !queue.length) return;
+    const currentIndex = queue.findIndex((song) => song._id === playingSong._id);
+    const previous = queue[currentIndex - 1];
+    if (previous) void startSongPlayback(previous, queue, isPlayerOpen);
+  };
+
+  const playQueuedSong = (songId: string) => {
+    const queue = songQueueRef.current;
+    const queuedSong = queue.find((song) => song._id === songId);
+    if (queuedSong) void startSongPlayback(queuedSong, queue, isPlayerOpen);
+  };
+
+  const removeSongFromQueue = (songId: string) => {
+    if (songId === currentSongRef.current?._id) return;
+    commitSongQueue(songQueueRef.current.filter((song) => song._id !== songId));
+  };
+
+  const moveSongInQueue = (songId: string, direction: -1 | 1) => {
+    const queue = songQueueRef.current;
+    const currentIndex = queue.findIndex((song) => song._id === currentSongRef.current?._id);
+    const songIndex = queue.findIndex((song) => song._id === songId);
+    const targetIndex = songIndex + direction;
+    if (songIndex <= currentIndex || targetIndex <= currentIndex || targetIndex >= queue.length) return;
+
+    const reorderedQueue = [...queue];
+    [reorderedQueue[songIndex], reorderedQueue[targetIndex]] = [reorderedQueue[targetIndex], reorderedQueue[songIndex]];
+    commitSongQueue(reorderedQueue);
   };
 
   const openPlayer = () => setIsPlayerOpen(true);
@@ -224,20 +313,21 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
       
       if (e.code === 'Space' && !isInput) {
+        if (target.closest('.player-queue-control')) return;
         e.preventDefault(); // prevent scrolling and default button triggers
         if (target.tagName === 'BUTTON') {
           target.blur(); // remove focus from buttons so space doesn't click them
         }
-        togglePlay();
+        togglePlayRef.current();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [togglePlay]);
+  }, []);
 
   return (
-    <AudioContext.Provider value={{ currentSong, isPlaying, progress, duration, audioError, isPreviewMode, previewEnded, resetPreviewModal, playSong, togglePlay, seek, skipForward, skipBackward, nextSong, previousSong, isPlayerOpen, openPlayer, closePlayer, volume, setVolume, isMuted, toggleMute }}>
+    <AudioContext.Provider value={{ currentSong, isPlaying, progress, duration, audioError, isPreviewMode, previewEnded, resetPreviewModal, songQueue, playSong, playSongInline, selectSong, playQueuedSong, removeSongFromQueue, moveSongInQueue, togglePlay, seek, skipForward, skipBackward, nextSong, previousSong, isPlayerOpen, openPlayer, closePlayer, volume, setVolume, isMuted, toggleMute }}>
       {children}
     </AudioContext.Provider>
   );

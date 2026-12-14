@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAudio } from '../context/AudioContext';
 import type { SongItem } from './SongCard';
 import type { ArtistItem } from './ArtistCard';
@@ -65,6 +66,7 @@ const SONG_ICONS = ['fa-star', 'fa-fire', 'fa-compact-disc'];
 
 const FanSpotlightCarousel: React.FC<FanSpotlightCarouselProps> = ({ songs, artists }) => {
   const { playSong } = useAudio();
+  const navigate = useNavigate();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -78,7 +80,7 @@ const FanSpotlightCarousel: React.FC<FanSpotlightCarouselProps> = ({ songs, arti
         badge: SONG_BADGES[i],
         badgeIcon: SONG_ICONS[i],
         title: song.title,
-        subtitle: `${song.artist ?? 'Unknown Artist'} · ${song.genre ?? 'Music'}`,
+        subtitle: `${song.artist ?? song.artistId?.name ?? 'Unknown Artist'} · ${song.genre ?? 'Music'}`,
         desc: `${(song.plays ?? 0).toLocaleString()} plays · Tap play to stream this track`,
         image: song.coverArt ?? COVERS[i % COVERS.length],
         accentColor: SONG_ACCENTS[i],
@@ -179,7 +181,7 @@ const FanSpotlightCarousel: React.FC<FanSpotlightCarouselProps> = ({ songs, arti
                       <i className="fas fa-play" /> Play Now
                     </button>
                   ) : (
-                    <button className="fsc-btn-play" style={{ background: slide.accentColor }}>
+                    <button className="fsc-btn-play" style={{ background: slide.accentColor }} onClick={() => navigate(slide.artist ? `/artists/${slide.artist._id}` : '/browse')}>
                       <i className="fas fa-headphones" /> Explore
                     </button>
                   )}

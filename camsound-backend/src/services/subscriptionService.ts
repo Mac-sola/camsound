@@ -13,6 +13,49 @@ import Notification from '../models/Notification';
 
 const GRACE_PERIOD_DAYS = 3; // Allow 3 days after expiry before downgrading
 
+function getPlanTier(planName?: string): 'premium' | 'vip' {
+    const normalized = String(planName ?? '').trim().toLowerCase();
+    if (!normalized) return 'premium';
+    return normalized.includes('vip') || normalized.includes('annual') ? 'vip' : 'premium';
+}
+
+/**
+ * Syncs the user's stored subscriptionStatus with their active plans.
+ * Keeps the account level in sync when subscriptions are added, cancelled, or expire.
+ */
+async function syncUserSubscriptionStatus(userId: string): Promise<'free' | 'premium' | 'vip' | 'artist'> {
+    const user = await User.findById(userId);
+    if (!user) return 'free';
+
+    if (user.type === 'artist') return 'artist';
+
+    const activeSubscriptions = await Subscription.find({
+        userId,
+        status: 'active',
+    }).sort({ createdAt: -1 });
+
+    if (activeSubscriptions.length === 0) {
+        if (user.subscriptionStatus !== 'free') {
+            await User.findByIdAndUpdate(userId, { subscriptionStatus: 'free' });
+        }
+        return 'free';
+    }
+
+    let highestTier: 'free' | 'premium' | 'vip' = 'free';
+    for (const subscription of activeSubscriptions) {
+        const tier = getPlanTier(subscription.planName);
+        if (tier === 'vip' || (tier === 'premium' && highestTier === 'free')) {
+            highestTier = tier;
+        }
+    }
+
+    if (user.subscriptionStatus !== highestTier) {
+        await User.findByIdAndUpdate(userId, { subscriptionStatus: highestTier });
+    }
+
+    return highestTier;
+}
+
 /**
  * Check all active subscriptions and expire those past their endDate + grace period.
  * Downgrades user subscriptionStatus to 'free' when their last active sub expires.
@@ -46,7 +89,7 @@ export async function checkExpiredSubscriptions(): Promise<{ expired: number; wa
 
             if (!otherActive) {
                 // No more active subs — downgrade user to free
-                await User.findByIdAndUpdate(sub.userId, { subscriptionStatus: 'free' });
+                await syncUserSubscriptionStatus(String(sub.userId));
 
                 // Send expiry notification
                 try {
@@ -136,7 +179,7 @@ export async function cancelSubscription(
     });
 
     if (!otherActive) {
-        await User.findByIdAndUpdate(userId, { subscriptionStatus: 'free' });
+        await syncUserSubscriptionStatus(userId);
     }
 
     return true;
@@ -172,7 +215,11 @@ export async function hasPremiumAccess(userId: string): Promise<{
 
     const now = new Date();
     const daysRemaining = Math.max(0, Math.ceil((sub.endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-    const tier = sub.planName.toLowerCase().includes('vip') || sub.planName.toLowerCase().includes('annual') ? 'vip' : 'premium';
+    const tier = getPlanTier(sub.planName);
+
+    if (user.subscriptionStatus !== tier && user.subscriptionStatus !== 'artist') {
+        await User.findByIdAndUpdate(userId, { subscriptionStatus: tier });
+    }
 
     return { hasAccess: true, tier, subscription: sub, daysRemaining };
 }

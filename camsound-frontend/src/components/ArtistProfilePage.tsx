@@ -80,6 +80,19 @@ const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({ artistId }) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [fetchArtist]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setIsFollowing(false);
+    if (user && artist?._id) {
+      followsService.getFollowing().then((res) => {
+        if (cancelled) return;
+        const following = res.data?.data ?? res.data ?? [];
+        setIsFollowing(following.some((item: any) => (item.artistId?._id || item.artistId || item._id) === artist._id));
+      }).catch(() => { if (!cancelled) setIsFollowing(false); });
+    }
+    return () => { cancelled = true; };
+  }, [artist?._id, user]);
+
   const handleFollow = async () => {
     if (!user) {
       navigate('/login');

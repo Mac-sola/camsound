@@ -11,6 +11,7 @@ import FanSpotlightCarousel from './FanSpotlightCarousel';
 import ScrollReveal from './ScrollReveal';
 import ScrollRow from './ScrollRow';
 import Modal from './Modal';
+import RecommendationsPanel from './RecommendationsPanel';
 import { GENRE_CARDS_DATA } from '../utils/musicImages';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -74,7 +75,7 @@ export const FanHome: React.FC<FanHomeProps> = ({ onNavClick }) => {
       const byPlays = [...songs].sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0));
       setTrending(byPlays.slice(0, 10));
       setArtists(artistList.slice(0, 10));
-      setFavoriteArtists(artistList.slice(0, 8));
+      setFavoriteArtists(artistList.filter((artist) => followSet.has(artist._id)).slice(0, 8));
       setRecommendedPlaylists(playList.slice(0, 8));
     } catch {
       setNewReleases([]);
@@ -375,6 +376,12 @@ export const FanHome: React.FC<FanHomeProps> = ({ onNavClick }) => {
         </div>
       ) : (
         <>
+          <RecommendationsPanel
+            audience="fan"
+            latestSongs={newReleases}
+            trendingSongs={trending}
+          />
+
           {/* ── New Releases (Smooth Scroll Row) ── */}
           {filteredNewReleases.length > 0 && (
             <ScrollReveal direction="up" delay={150} duration={600}>
@@ -479,7 +486,7 @@ export const FanHome: React.FC<FanHomeProps> = ({ onNavClick }) => {
                   <ArtistCard
                     key={artist._id}
                     artist={artist}
-                    isFollowing={true}
+                    isFollowing={followingIds.has(artist._id)}
                     onFollowToggle={handleFollowToggle}
                     onArtistClick={setSelectedArtist}
                   />

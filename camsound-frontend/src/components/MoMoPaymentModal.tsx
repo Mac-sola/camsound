@@ -67,9 +67,7 @@ export const MoMoPaymentModal: React.FC<MoMoPaymentProps> = ({
       setErrorMsg('');
       setIsProcessing(false);
       setCopied(false);
-      if (initialPhone && !phone) {
-        setPhone(initialPhone);
-      }
+      setPhone(initialPhone);
     }
   }, [isOpen, initialPhone]);
 
@@ -139,7 +137,7 @@ export const MoMoPaymentModal: React.FC<MoMoPaymentProps> = ({
         setIsProcessing(false);
         setStep('ussd_prompt');
       }
-    } catch (err: any) {
+    } catch {
       // Graceful fallback to local simulation
       const fallbackTx = `MOMO-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
       setTxId(fallbackTx);

@@ -17,6 +17,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
 const Browse = lazy(() => import('./pages/Browse'));
 const ArtistPage = lazy(() => import('./pages/ArtistPage'));
+const SongDetailsPage = lazy(() => import('./pages/SongDetailsPage'));
 const FanDashboard = lazy(() => import('./pages/FanDashboard'));
 const ArtistDashboard = lazy(() => import('./pages/ArtistDashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
@@ -38,6 +39,7 @@ function App() {
                     <Route path="/signup" element={<Signup />} />
                     <Route path="/browse" element={<Browse />} />
                     <Route path="/artists/:id" element={<ArtistPage />} />
+                    <Route path="/songs/:id" element={<SongDetailsPage />} />
                     
                     {/* Legal compliance routes */}
                     <Route path="/terms" element={<LegalPage type="terms" />} />

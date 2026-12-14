@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import Layout from '../components/Layout';
-import '../admin.css';
 import { usePlatformSettings } from '../context/SettingsContext';
 import {
   statsService, adminService, artistsService, paymentsService, withdrawalsService,
@@ -12,6 +11,7 @@ import {
 } from 'recharts';
 import MoMoPaymentModal from '../components/MoMoPaymentModal';
 import AdminRevenuePanel from '../components/AdminRevenuePanel';
+import RecommendationsPanel from '../components/RecommendationsPanel';
 
 const ADMIN_NAV = [
 
@@ -84,20 +84,28 @@ const Pill: React.FC<{ status: string }> = ({ status }) => {
 };
 
 const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; width?: number }> = ({ title, onClose, children, width = 540 }) => (
-  <div style={{
-    position: 'fixed', inset: 0,
-    background: 'rgba(0, 0, 0, 0.75)',
-    backdropFilter: 'blur(8px)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    zIndex: 9999, padding: 16
-  }}>
-    <div style={{
-      background: 'rgba(18, 26, 22, 0.96)',
-      borderRadius: 18, width: '100%', maxWidth: width,
-      border: '1px solid rgba(250, 204, 21, 0.25)',
-      boxShadow: '0 20px 50px rgba(0, 0, 0, 0.7), 0 0 30px rgba(250, 204, 21, 0.1)',
-      maxHeight: '90vh', overflow: 'auto'
-    }}>
+  <div
+    className="modal-overlay"
+    style={{
+      position: 'fixed', inset: 0,
+      background: 'rgba(0, 0, 0, 0.75)',
+      backdropFilter: 'blur(8px)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      zIndex: 9999, padding: 16
+    }}
+    onClick={onClose}
+  >
+    <div
+      className="modal-content modal-container"
+      style={{
+        background: 'rgba(18, 26, 22, 0.96)',
+        borderRadius: 18, width: '100%', maxWidth: width,
+        border: '1px solid rgba(250, 204, 21, 0.25)',
+        boxShadow: '0 20px 50px rgba(0, 0, 0, 0.7), 0 0 30px rgba(250, 204, 21, 0.1)',
+        maxHeight: '90vh', overflow: 'auto'
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
       <div style={{
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         padding: '18px 24px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)'
@@ -473,6 +481,8 @@ const AdminDashboard: React.FC = () => {
         </div>
       </div>
 
+      <RecommendationsPanel audience="admin" />
+
       {/* Revenue Summary in Overview */}
       <div className="admin-card" style={{ marginTop: 24 }}>
         <div className="admin-card-header">
@@ -709,16 +719,24 @@ const AdminDashboard: React.FC = () => {
                       <td>
                         <div className="admin-action-group">
                           <button className="admin-btn-action success" onClick={async () => {
-                            await adminService.moderateSong(s._id, { moderationStatus: 'approved', status: 'active' });
-                            showToast(`"${s.title}" Approved and Published!`);
-                            fetchSongs();
+                            try {
+                              await adminService.moderateSong(s._id, { moderationStatus: 'approved', status: 'active' });
+                              showToast(`"${s.title}" Approved and Published!`);
+                              fetchSongs();
+                            } catch (e: any) {
+                              showToast(e?.response?.data?.message || 'Failed to approve song');
+                            }
                           }}>
                             <i className="fas fa-check" /> Approve
                           </button>
                           <button className="admin-btn-action danger" onClick={async () => {
-                            await adminService.moderateSong(s._id, { moderationStatus: 'rejected', status: 'inactive' });
-                            showToast(`"${s.title}" Rejected`);
-                            fetchSongs();
+                            try {
+                              await adminService.moderateSong(s._id, { moderationStatus: 'rejected', status: 'inactive' });
+                              showToast(`"${s.title}" Rejected`);
+                              fetchSongs();
+                            } catch (e: any) {
+                              showToast(e?.response?.data?.message || 'Failed to reject song');
+                            }
                           }}>
                             <i className="fas fa-times" /> Reject
                           </button>
@@ -800,17 +818,25 @@ const AdminDashboard: React.FC = () => {
                             <button className="admin-btn-action" onClick={() => setShowViewArtist(a)}><i className="fas fa-eye" /> Profile</button>
                             {!isVerified ? (
                               <button className="admin-btn-action success" onClick={async () => {
-                                await artistsService.updateArtist(a._id, { verification: 'approved', status: 'verified' });
-                                showToast(`Artist "${a.name}" verified!`);
-                                fetchArtists();
+                                try {
+                                  await artistsService.updateArtist(a._id, { verification: 'approved', status: 'verified' });
+                                  showToast(`Artist "${a.name}" verified!`);
+                                  fetchArtists();
+                                } catch (e: any) {
+                                  showToast(e?.response?.data?.message || 'Failed to verify artist');
+                                }
                               }}>
                                 <i className="fas fa-certificate" /> Verify Badge
                               </button>
                             ) : (
                               <button className="admin-btn-action danger" onClick={async () => {
-                                await artistsService.updateArtist(a._id, { verification: 'rejected', status: 'pending' });
-                                showToast(`Verification revoked for "${a.name}"`);
-                                fetchArtists();
+                                try {
+                                  await artistsService.updateArtist(a._id, { verification: 'rejected', status: 'pending' });
+                                  showToast(`Verification revoked for "${a.name}"`);
+                                  fetchArtists();
+                                } catch (e: any) {
+                                  showToast(e?.response?.data?.message || 'Failed to revoke verification');
+                                }
                               }}>
                                 <i className="fas fa-ban" /> Revoke
                               </button>
@@ -1096,16 +1122,24 @@ const AdminDashboard: React.FC = () => {
                               <i className="fas fa-bolt" /> ⚡ MoMo Payout
                             </button>
                             <button className="admin-btn-action success" onClick={async () => {
-                              await withdrawalsService.updateWithdrawal(w._id, { status: 'completed' });
-                              showToast('Payout approved and marked completed');
-                              fetchWithdrawals();
+                              try {
+                                await withdrawalsService.updateWithdrawal(w._id, { status: 'completed' });
+                                showToast('Payout approved and marked completed');
+                                fetchWithdrawals();
+                              } catch (e: any) {
+                                showToast(e?.response?.data?.message || 'Failed to approve payout');
+                              }
                             }}>
                               <i className="fas fa-check" /> Direct Approve
                             </button>
                             <button className="admin-btn-action danger" onClick={async () => {
-                              await withdrawalsService.updateWithdrawal(w._id, { status: 'rejected' });
-                              showToast('Withdrawal rejected');
-                              fetchWithdrawals();
+                              try {
+                                await withdrawalsService.updateWithdrawal(w._id, { status: 'rejected' });
+                                showToast('Withdrawal rejected');
+                                fetchWithdrawals();
+                              } catch (e: any) {
+                                showToast(e?.response?.data?.message || 'Failed to reject withdrawal');
+                              }
                             }}>
                               <i className="fas fa-times" /> Reject
                             </button>

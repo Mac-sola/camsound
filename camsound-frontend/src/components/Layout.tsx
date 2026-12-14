@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import QuickStatsAccordion from './QuickStatsAccordion';
 import { useAuth } from '../context/AuthContext';
 import { useAudio } from '../context/AudioContext';
@@ -174,12 +174,13 @@ interface TopBarProps {
   userAvatar?: string;
   onLogout: () => void;
   onNavClick?: (view: string) => void;
+  onSearchSubmit?: () => void;
   title?: string;
   showSearch?: boolean;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
-  onMenuToggle, menuExpanded, searchValue, onSearchChange, notifCount, userName, userAvatar, onLogout, onNavClick, title, showSearch = true
+  onMenuToggle, menuExpanded, searchValue, onSearchChange, notifCount, userName, userAvatar, onLogout, onNavClick, onSearchSubmit, title, showSearch = true
 }) => {
   const { t } = useLanguage();
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -219,6 +220,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             placeholder={t('common.search_placeholder', 'Search songs, artists, playlists...')}
             value={searchValue}
             onChange={e => onSearchChange(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') onSearchSubmit?.();
+            }}
             style={{
               width: '100%', paddingLeft: 40, paddingRight: searchValue ? 36 : 14,
               background: 'rgba(255, 255, 255, 0.05)', border: '1px solid rgba(255, 255, 255, 0.1)',
@@ -334,15 +338,21 @@ const AudioEqualizer: React.FC<{ isPlaying: boolean }> = ({ isPlaying }) => (
 /* ─── Player Bar ─── */
 export const PlayerBar: React.FC = () => {
   const { t } = useLanguage();
+  const [queueOpen, setQueueOpen] = useState(false);
+  const queueControlRef = useRef<HTMLDivElement>(null);
   const {
     currentSong,
     isPlaying,
+    songQueue,
     progress,
     duration,
     togglePlay,
     seek,
-    skipForward,
-    skipBackward,
+    nextSong,
+    previousSong,
+    playQueuedSong,
+    removeSongFromQueue,
+    moveSongInQueue,
     openPlayer,
     volume,
     setVolume,
@@ -351,12 +361,34 @@ export const PlayerBar: React.FC = () => {
   } = useAudio();
 
   const pct = duration ? (progress / duration) * 100 : 0;
+  const currentQueueIndex = songQueue.findIndex((song) => song._id === currentSong?._id);
+  const upcomingSongs = currentQueueIndex >= 0 ? songQueue.slice(currentQueueIndex + 1) : [];
+  const hasPreviousSong = currentQueueIndex > 0;
+  const hasNextSong = currentQueueIndex >= 0 && currentQueueIndex < songQueue.length - 1;
 
   const fmt = (s: number) => {
     const m = Math.floor(s / 60);
     const sec = Math.floor(s % 60);
     return `${m}:${sec.toString().padStart(2, '0')}`;
   };
+
+  useEffect(() => {
+    if (!queueOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (queueControlRef.current && !queueControlRef.current.contains(event.target as Node)) {
+        setQueueOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setQueueOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [queueOpen]);
 
   if (!currentSong) return null;
 
@@ -399,9 +431,9 @@ export const PlayerBar: React.FC = () => {
           <button
             type="button"
             className="ctrl-btn ctrl-prev"
-            onClick={skipBackward}
-            disabled={!currentSong}
-            aria-label="Previous track"
+            onClick={previousSong}
+            disabled={!hasPreviousSong}
+            aria-label={t('player.prev_track', 'Previous track')}
           >
             <i className="fas fa-step-backward" />
           </button>
@@ -422,10 +454,10 @@ export const PlayerBar: React.FC = () => {
             className="ctrl-btn ctrl-next"
             onClick={(e) => {
               e.stopPropagation();
-              skipForward();
+              nextSong();
             }}
-            disabled={!currentSong}
-            aria-label="Next track"
+            disabled={!hasNextSong}
+            aria-label={t('player.next_track', 'Next track')}
           >
             <i className="fas fa-step-forward" />
           </button>
@@ -469,6 +501,111 @@ export const PlayerBar: React.FC = () => {
         />
       </div>
 
+      <div className="player-queue-control" ref={queueControlRef}>
+        <button
+          type="button"
+          className="player-queue-toggle"
+          onClick={() => setQueueOpen((isOpen) => !isOpen)}
+          aria-label={`${t('player.up_next', 'Up Next')}, ${upcomingSongs.length}`}
+          aria-expanded={queueOpen}
+          aria-controls="player-queue-panel"
+          title={t('player.up_next', 'Up Next')}
+        >
+          <i className="fas fa-list-ol" />
+          <span>{upcomingSongs.length}</span>
+        </button>
+        {queueOpen && (
+          <section
+            id="player-queue-panel"
+            className="player-queue-panel"
+            aria-label={t('player.up_next', 'Up Next')}
+          >
+            <header className="player-queue-header">
+              <div>
+                <h2>{t('player.up_next', 'Up Next')}</h2>
+                <span>{upcomingSongs.length}</span>
+              </div>
+              <button
+                type="button"
+                className="player-queue-close"
+                onClick={() => setQueueOpen(false)}
+                aria-label={t('player.close_queue', 'Close queue')}
+              >
+                <i className="fas fa-times" />
+              </button>
+            </header>
+            <div className="player-queue-current">
+              <i className="fas fa-volume-high" aria-hidden="true" />
+              <div>
+                <span>{t('player.now_playing_short', 'Now playing')}</span>
+                <strong>{currentSong.title}</strong>
+              </div>
+            </div>
+            {upcomingSongs.length ? (
+              <ol className="player-queue-list">
+                {upcomingSongs.map((song, index) => (
+                  <li key={`${song._id}-${index}`}>
+                    <button
+                      type="button"
+                      className="player-queue-track"
+                      onClick={() => {
+                        playQueuedSong(song._id);
+                        setQueueOpen(false);
+                      }}
+                      title={t('player.play_queued_track', 'Play this track')}
+                    >
+                      {song.coverArt ? (
+                        <img src={song.coverArt} alt="" />
+                      ) : (
+                        <span className="player-queue-cover-placeholder">
+                          <i className="fas fa-music" aria-hidden="true" />
+                        </span>
+                      )}
+                      <span className="player-queue-track-info">
+                        <strong>{song.title}</strong>
+                        <span>{song.artistId?.name || song.artist || t('player.unknown_artist', 'Unknown Artist')}</span>
+                      </span>
+                    </button>
+                    <div className="player-queue-actions">
+                      <button
+                        type="button"
+                        onClick={() => moveSongInQueue(song._id, -1)}
+                        disabled={index === 0}
+                        aria-label={`${t('player.move_up', 'Move up')} ${song.title}`}
+                        title={t('player.move_up', 'Move up')}
+                      >
+                        <i className="fas fa-arrow-up" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveSongInQueue(song._id, 1)}
+                        disabled={index === upcomingSongs.length - 1}
+                        aria-label={`${t('player.move_down', 'Move down')} ${song.title}`}
+                        title={t('player.move_down', 'Move down')}
+                      >
+                        <i className="fas fa-arrow-down" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSongFromQueue(song._id)}
+                        aria-label={`${t('player.remove_from_queue', 'Remove from queue')} ${song.title}`}
+                        title={t('player.remove_from_queue', 'Remove from queue')}
+                      >
+                        <i className="fas fa-trash" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="player-queue-empty">
+                {t('player.no_upcoming_tracks', 'No upcoming tracks')}
+              </p>
+            )}
+          </section>
+        )}
+      </div>
+
       {/* Mobile Expand Button */}
       <button
         type="button"
@@ -495,6 +632,7 @@ interface LayoutProps {
   totalLikes?: number;
   showQuickStats?: boolean;
   topbarTitle?: string;
+  onSearchSubmit?: () => void;
   showSearch?: boolean;
   showPlayer?: boolean;
 }
@@ -511,6 +649,7 @@ const Layout: React.FC<LayoutProps> = ({
   totalLikes = 0,
   showQuickStats = false,
   topbarTitle,
+  onSearchSubmit,
   showSearch = true,
   showPlayer = true,
 }) => {
@@ -560,6 +699,7 @@ const Layout: React.FC<LayoutProps> = ({
           userAvatar={user?.avatar}
           onLogout={handleLogout}
           onNavClick={onNavClick}
+          onSearchSubmit={onSearchSubmit}
           title={topbarTitle}
           showSearch={showSearch}
         />
